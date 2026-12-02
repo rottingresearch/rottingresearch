@@ -12,6 +12,10 @@ Link rot is an established phenomenon that affects everyone who uses the interne
 
 Rotting Research allows academics and researchers to upload their work and check the reliability of their citations. It extracts all of the links from the document and then checks to see if the link is accessible to the public.
 
+For uploaded documents, status checks allow HTTP and HTTPS on ports 80 and 443 only.
+They reject non-public addresses and redirects to non-public destinations; blocked
+or unreachable links are reported as other errors. HTTPS certificates are verified.
+
 Check out our website at [rottingresearch.org](https://rottingresearch.org/).
 
 The status of our services can be observed at [status.rottingresearch.org/status/rr](https://status.rottingresearch.org/status/rr).
