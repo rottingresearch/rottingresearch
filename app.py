@@ -4,7 +4,7 @@ from datetime import timedelta
 import linkrot
 from werkzeug.utils import secure_filename
 from flask import Flask, render_template, request, session, send_from_directory, after_this_request
-from linkrot.downloader import sanitize_url, get_status_code
+from linkrot_tls import get_status_code, sanitize_url
 from celery_init import celery_init_app
 from tasks import pdfdata_task
 from celery.result import AsyncResult
@@ -260,4 +260,3 @@ def validateCaptcha(response: str):
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8080)
-

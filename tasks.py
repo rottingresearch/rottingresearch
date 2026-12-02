@@ -1,7 +1,7 @@
 from celery import shared_task
 from celery import group
 import linkrot
-from linkrot.downloader import get_status_code
+from linkrot_tls import get_status_code
 from urllib.parse import urlparse
 from time import sleep
 
