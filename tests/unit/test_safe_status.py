@@ -1,4 +1,5 @@
 import socket
+import ssl
 from unittest.mock import Mock, call, patch
 
 import pytest
@@ -63,6 +64,7 @@ def test_public_https_is_pinned_and_verifies_original_hostname():
         make_socket.return_value.connect.assert_called_once_with(("93.184.216.34", 443))
         context.return_value.wrap_socket.assert_called_once_with(
             make_socket.return_value, server_hostname="example.com")
+        assert context.return_value.minimum_version == ssl.TLSVersion.TLSv1_2
         connection.return_value.request.assert_called_once_with("HEAD", "/path?q=1")
         connection.return_value.close.assert_called_once()
 
