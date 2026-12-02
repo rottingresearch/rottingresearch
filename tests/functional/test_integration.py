@@ -7,7 +7,7 @@ class TestApplicationIntegration:
     
     @patch('app.linkrot.linkrot')
     @patch('app.validateCaptcha')
-    @patch('app.pdfdata_task.delay')
+    @patch('app.pdfdata_task.apply_async')
     @patch('tasks.linkrot.linkrot')
     @patch('tasks.get_status_code')
     def test_full_pdf_processing_integration(
@@ -103,7 +103,8 @@ class TestApplicationIntegration:
             }
             mock_result.return_value = mock_result_instance
             
-            result_response = client.get('/result/task_123')
+            task_id = mock_pdfdata_delay.call_args.kwargs['task_id']
+            result_response = client.get(f'/result/{task_id}')
             assert result_response.status_code == 200
             
             result_data = result_response.get_json()
@@ -140,12 +141,10 @@ class TestApplicationIntegration:
             mock_result.return_value = mock_result_instance
             
             pending_response = client.get('/result/nonexistent_task')
-            assert pending_response.status_code == 200
-            
-            result_data = pending_response.get_json()
-            assert result_data['ready'] is False
+            assert pending_response.status_code == 404
+            mock_result.assert_not_called()
     
-    @patch('app.pdfdata_task.delay')
+    @patch('app.pdfdata_task.apply_async')
     @patch('app.validateCaptcha')
     def test_captcha_integration(self, mock_captcha, mock_pdfdata_delay, client, sample_pdf_file):
         """Test captcha validation integration."""

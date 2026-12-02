@@ -1,9 +1,12 @@
 import os
 import shutil
+import hmac
+import secrets
+import uuid
 from datetime import timedelta
 import linkrot
 from werkzeug.utils import secure_filename
-from flask import Flask, render_template, request, session, send_from_directory, after_this_request
+from flask import Flask, abort, render_template, request, session, send_from_directory, after_this_request
 from linkrot.downloader import sanitize_url, get_status_code
 from celery_init import celery_init_app
 from tasks import pdfdata_task
@@ -207,7 +210,12 @@ def pdfdata(path):
     metadata = dict()
     pdfs, urls, arxiv, doi = (list(), list(), list(), list())
     session['path'] = path
-    task_id = pdfdata_task.delay(path)
+    if 'task_key' not in session:
+        session['task_key'] = secrets.token_hex(32)
+    nonce = uuid.uuid4().hex
+    signature = hmac.digest(session['task_key'].encode(), nonce.encode(), 'sha256').hex()
+    task_id = f'{nonce}.{signature}'
+    pdfdata_task.apply_async(args=[path], task_id=task_id)
     return metadata, pdfs, urls, arxiv, doi, task_id
 
 
@@ -241,6 +249,13 @@ def check():
 
 @app.route("/result/<id>")
 def task_result(id: str) -> dict[str, object]:
+    task_key = session.get('task_key')
+    nonce, separator, signature = id.partition('.')
+    if not task_key or not separator or not id.isascii():
+        abort(404)
+    expected = hmac.digest(task_key.encode(), nonce.encode(), 'sha256').hex()
+    if not hmac.compare_digest(signature, expected):
+        abort(404)
     result = AsyncResult(id)
     return {
         "ready": result.ready(),
@@ -260,4 +275,3 @@ def validateCaptcha(response: str):
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8080)
-

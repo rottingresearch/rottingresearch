@@ -165,11 +165,9 @@ class TestValidateCaptcha:
 class TestPDFData:
     """Test PDF data processing."""
     
-    @patch('app.pdfdata_task.delay')
+    @patch('app.pdfdata_task.apply_async')
     def test_pdfdata(self, mock_task, client):
         """Test pdfdata function."""
-        mock_task.return_value = 'task_id_123'
-        
         with client.application.test_request_context():
             metadata, pdfs, urls, arxiv, doi, task_id = pdfdata(
                 '/test/path.pdf')
@@ -179,7 +177,7 @@ class TestPDFData:
             assert urls == []
             assert arxiv == []
             assert doi == []
-            assert task_id == 'task_id_123'
+            mock_task.assert_called_once_with(args=['/test/path.pdf'], task_id=task_id)
             assert session['path'] == '/test/path.pdf'
 
 
@@ -205,7 +203,7 @@ class TestTaskResult:
     """Test task result endpoint."""
     
     @patch('app.AsyncResult')
-    def test_task_result_ready(self, mock_result, client):
+    def test_task_result_ready(self, mock_result, client, submitted_task_id):
         """Test task result when ready."""
         mock_result_instance = Mock()
         mock_result_instance.ready.return_value = True
@@ -213,7 +211,7 @@ class TestTaskResult:
         mock_result_instance.result = {'test': 'data'}
         mock_result.return_value = mock_result_instance
         
-        response = client.get('/result/task_id_123')
+        response = client.get(f'/result/{submitted_task_id}')
         assert response.status_code == 200
         
         result_data = response.get_json()
@@ -222,7 +220,7 @@ class TestTaskResult:
         assert result_data['value'] == {'test': 'data'}
     
     @patch('app.AsyncResult')
-    def test_task_result_not_ready(self, mock_result, client):
+    def test_task_result_not_ready(self, mock_result, client, submitted_task_id):
         """Test task result when not ready."""
         mock_result_instance = Mock()
         mock_result_instance.ready.return_value = False
@@ -230,13 +228,51 @@ class TestTaskResult:
         mock_result_instance.result = None
         mock_result.return_value = mock_result_instance
         
-        response = client.get('/result/task_id_123')
+        response = client.get(f'/result/{submitted_task_id}')
         assert response.status_code == 200
         
         result_data = response.get_json()
         assert result_data['ready'] is False
         assert result_data['successful'] is False
         assert result_data['value'] is None
+
+    @patch('app.AsyncResult')
+    def test_task_result_rejects_other_session_and_modified_id(
+            self, mock_result, client, submitted_task_id):
+        other_client = app.test_client()
+        assert other_client.get(f'/result/{submitted_task_id}').status_code == 404
+        with patch('app.validateCaptcha', return_value=True), \
+                patch('app.pdfdata_task.apply_async'):
+            other_client.post('/', data={
+                'file': (BytesIO(b'%PDF-1.4'), 'other.pdf'),
+                'g-recaptcha-response': 'valid'
+            })
+        assert other_client.get(f'/result/{submitted_task_id}').status_code == 404
+        assert client.get(f'/result/{submitted_task_id}x').status_code == 404
+        assert client.get('/result/unknown').status_code == 404
+        assert client.get('/result/nonascii.%C3%A9').status_code == 404
+        with client.session_transaction() as sess:
+            sess.clear()
+        assert client.get(f'/result/{submitted_task_id}').status_code == 404
+        mock_result.assert_not_called()
+
+    @patch('app.AsyncResult')
+    @patch('app.validateCaptcha', return_value=True)
+    @patch('app.pdfdata_task.apply_async')
+    def test_multiple_uploads_remain_accessible(
+            self, mock_task, mock_captcha, mock_result, client, submitted_task_id):
+        mock_result.return_value.ready.return_value = False
+        mock_result.return_value.successful.return_value = False
+        mock_result.return_value.result = None
+        response = client.post('/', data={
+            'file': (BytesIO(b'%PDF-1.4'), 'second.pdf'),
+            'g-recaptcha-response': 'valid'
+        })
+        assert response.status_code == 200
+        second_task_id = mock_task.call_args.kwargs['task_id']
+        assert second_task_id != submitted_task_id
+        assert client.get(f'/result/{submitted_task_id}').status_code == 200
+        assert client.get(f'/result/{second_task_id}').status_code == 200
 
 
 class TestDownloadPDF:

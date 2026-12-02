@@ -59,6 +59,23 @@ def mock_celery():
 
 
 @pytest.fixture
+def submitted_task_id(client):
+    """Submit an upload and return its task ID."""
+    from io import BytesIO
+
+    with patch('app.validateCaptcha', return_value=True), \
+            patch('app.pdfdata_task.apply_async') as mock_task:
+        response = client.post('/', data={
+            'file': (BytesIO(b'%PDF-1.4'), 'test.pdf'),
+            'g-recaptcha-response': 'valid'
+        })
+    assert response.status_code == 200
+    task_id = mock_task.call_args.kwargs['task_id']
+    assert f'data-taskid="{task_id}"'.encode() in response.data
+    return task_id
+
+
+@pytest.fixture
 def sample_pdf_file():
     """Create a sample PDF file for testing."""
     folder = tempfile.mkdtemp()
