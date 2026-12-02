@@ -1,5 +1,6 @@
 from unittest.mock import patch, Mock
 from io import BytesIO
+import os
 import pytest
 
 
@@ -127,13 +128,18 @@ class TestDownloadWorkflow:
         # Set up session data
         with client.session_transaction() as sess:
             sess['file'] = 'test_document'
-            sess['path'] = '/tmp/test_document.pdf'
+            sess['upload_id'] = 'a' * 32
+            sess['path'] = '/etc/passwd'
             sess['type'] = 'file'
+        with open(os.path.join(
+                client.application.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'), 'wb') as pdf:
+            pdf.write(b'%PDF')
         
         client.get('/downloadpdf')
         
         # Verify all the expected calls were made
-        mock_linkrot.assert_called_once_with('/tmp/test_document.pdf')
+        mock_linkrot.assert_called_once_with(os.path.join(
+            client.application.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'))
         mock_linkrot_instance.download_pdfs.assert_called_once()
         mock_mkdir.assert_called_once()
         mock_archive.assert_called_once()
@@ -208,6 +214,10 @@ class TestSessionManagement:
         with client.session_transaction() as sess:
             assert 'file' in sess
             assert 'type' in sess
-            assert 'path' in sess
+            assert 'upload_id' in sess
             assert sess['file'] == 'test'
             assert sess['type'] == 'file'
+            upload_id = sess['upload_id']
+        assert len(upload_id) == 32
+        assert os.path.isfile(os.path.join(
+            client.application.config['UPLOAD_FOLDER'], upload_id + '.pdf'))

@@ -1,9 +1,10 @@
 import os
 import shutil
+import uuid
 from datetime import timedelta
 import linkrot
 from werkzeug.utils import secure_filename
-from flask import Flask, render_template, request, session, send_from_directory, after_this_request
+from flask import Flask, render_template, request, session, send_from_directory, after_this_request, abort
 from celery_init import celery_init_app
 from tasks import pdfdata_task
 from celery.result import AsyncResult
@@ -148,7 +149,7 @@ def research():
 
 @app.route('/story')
 def story():
-    return render_template('story.html')
+    return render_template('404.html'), 404
 
 
 @app.route('/policies')
@@ -158,7 +159,7 @@ def policies():
 
 @app.route('/contact')
 def contact():
-    return render_template('contact.html')
+    return render_template('404.html'), 404
 
 
 @app.route('/contribute')
@@ -179,11 +180,14 @@ def upload_pdf():
         return render_template('upload.html', captcha=captcha_key, captcha_display=captcha_display, flash='none')
     
     if file and allowed_file(file.filename):
-        isCaptchaValid = validateCaptcha(request.form['g-recaptcha-response'])
+        isCaptchaValid = validateCaptcha(
+            request.form.get('g-recaptcha-response', ''))
         if isCaptchaValid:
             filename = secure_filename(file.filename)
-            path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-            session['file'] = filename.split('.')[0]
+            upload_id = uuid.uuid4().hex
+            path = os.path.join(app.config['UPLOAD_FOLDER'], upload_id + '.pdf')
+            session['file'] = os.path.splitext(filename)[0]
+            session['upload_id'] = upload_id
             session['type'] = 'file'
             file.save(path)
             metadata, pdfs, urls, arxiv, doi, task_id = pdfdata(path)
@@ -205,29 +209,48 @@ def upload_pdf():
 def pdfdata(path):
     metadata = dict()
     pdfs, urls, arxiv, doi = (list(), list(), list(), list())
-    session['path'] = path
     task_id = pdfdata_task.delay(path)
     return metadata, pdfs, urls, arxiv, doi, task_id
 
 
 @app.route('/downloadpdf', methods=['GET', 'POST'])
 def downloadpdf():
+    upload_id = session.get('upload_id')
+    download_name = session.get('file')
+    if (session.get('type') != 'file' or not isinstance(upload_id, str)
+            or len(upload_id) != 32
+            or any(character not in '0123456789abcdef' for character in upload_id)
+            or not isinstance(download_name, str) or not download_name
+            or secure_filename(download_name) != download_name):
+        abort(400)
+
+    upload_folder = os.path.realpath(app.config['UPLOAD_FOLDER'])
+    pdf_path = os.path.realpath(os.path.join(upload_folder, upload_id + '.pdf'))
+    if (os.path.commonpath((upload_folder, pdf_path)) != upload_folder
+            or not os.path.isfile(pdf_path)):
+        abort(400)
+
+    archive_name = upload_id
+    archive_path = os.path.join(upload_folder, archive_name)
+    download_folder_path = archive_path
+    archive_zip_path = archive_path + '.zip'
+    if any(os.path.commonpath((upload_folder, os.path.realpath(path))) != upload_folder
+           for path in (archive_path, archive_zip_path)):
+        abort(400)
+
     @ after_this_request
     def remove_file(response):
-        os.remove(os.path.join(
-            app.config['UPLOAD_FOLDER'], session['file']+'.zip'))
+        os.remove(archive_zip_path)
         return response
-        
-    download_folder_path = os.path.join(
-        app.config['UPLOAD_FOLDER'], session['file'])
+
     os.mkdir(download_folder_path)
-    linkrot.linkrot(session['path']).download_pdfs(download_folder_path)
-    shutil.make_archive(
-        os.path.join(app.config['UPLOAD_FOLDER'], session['file']), 'zip', download_folder_path)
-    if session['type'] == 'file':
-        os.remove(session['path'])
+    linkrot.linkrot(pdf_path).download_pdfs(download_folder_path)
+    shutil.make_archive(archive_path, 'zip', download_folder_path)
+    os.remove(pdf_path)
     shutil.rmtree(download_folder_path)
-    return send_from_directory(app.config['UPLOAD_FOLDER'], session['file']+'.zip', as_attachment=True)
+    return send_from_directory(
+        upload_folder, archive_name + '.zip', as_attachment=True,
+        download_name=download_name + '.zip')
 
 
 @app.route("/result/<id>")
@@ -242,9 +265,17 @@ def task_result(id: str) -> dict[str, object]:
 def validateCaptcha(response: str):
     if app.config['ENV'] == "DEV":
         return True
+    if not response or not app.config['CAPTCHA_SECRET_KEY']:
+        return False
     
-    res = requests.post(
-        'https://www.google.com/recaptcha/api/siteverify?secret='+app.config['CAPTCHA_SECRET_KEY']+'&response='+response).json()
+    try:
+        res = requests.post(
+            'https://www.google.com/recaptcha/api/siteverify',
+            data={'secret': app.config['CAPTCHA_SECRET_KEY'], 'response': response},
+            timeout=5,
+        ).json()
+    except requests.RequestException:
+        return False
     
     return res['success']
 
