@@ -1,7 +1,8 @@
 from celery import shared_task
 from celery import group
 import linkrot
-from linkrot_tls import get_status_code
+import linkrot_tls
+from safe_status import get_status_code
 from urllib.parse import urlparse
 from time import sleep
 
@@ -55,13 +56,17 @@ def sort_ref(ref_dict):
     result["check"].append(stat)
 
     if ref_dict['reftype'] == 'url':
-        host = urlparse(url).hostname
+        try:
+            host = urlparse(url).hostname
+            scheme = urlparse(url).scheme
+        except ValueError:
+            host, scheme = None, None
         if host and host.endswith(".doi.org"):
             result['doi'].append(url)
         elif host and host.endswith(".arxiv.org"):
             result['arxiv'].append(url)
         else:
-            if not urlparse(url).scheme:
+            if not scheme:
                 url = 'https://' + url
             result['urls'].append(url)
     elif ref_dict['reftype'] == 'pdf':
