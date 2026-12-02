@@ -12,7 +12,18 @@ jobs:
         run: |
           set -e
           rm -rf src && mkdir src && cd src
-          git clone --depth 1 "http://rotting-ci:$(cat /etc/gitea-runner/rr-token)@10.50.0.6:3000/marshalmiller/rottingresearch.git" .
+          askpass=$(mktemp)
+          trap 'rm -f "$askpass"' EXIT
+          cat > "$askpass" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' rotting-ci ;;
+            *Password*) cat /etc/gitea-runner/rr-token ;;
+            *) exit 1 ;;
+          esac
+          EOF
+          chmod 700 "$askpass"
+          GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 git clone --depth 1 "https://10.50.0.6:3000/marshalmiller/rottingresearch.git" .
       - name: Build venv (pin-workaround set)
         run: |
           set -e
