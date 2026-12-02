@@ -56,6 +56,16 @@ class TestRoutes:
         """Test research page."""
         response = client.get('/research')
         assert response.status_code == 200
+
+    def test_story_page_missing_template(self, client):
+        """Test the unavailable story page returns a not found response."""
+        response = client.get('/story')
+        assert response.status_code == 404
+
+    def test_contact_page_missing_template(self, client):
+        """Test the unavailable contact page returns a not found response."""
+        response = client.get('/contact')
+        assert response.status_code == 404
     
     def test_policies_page(self, client):
         """Test policies page."""
@@ -131,6 +141,16 @@ class TestUploadPDF:
         assert response.status_code == 200
         mock_captcha.assert_called_once()
 
+    @patch('app.requests.post')
+    def test_upload_missing_captcha(self, mock_post, client, sample_pdf_file):
+        """Test upload without a captcha response."""
+        with open(sample_pdf_file, 'rb') as f:
+            response = client.post('/', data={'file': (f, 'test.pdf')})
+
+        assert response.status_code == 200
+        assert b'reCAPTCHA verification failed!' in response.data
+        mock_post.assert_not_called()
+
 
 class TestValidateCaptcha:
     """Test captcha validation."""
@@ -186,6 +206,16 @@ class TestPDFData:
 
 class TestCheckRoute:
     """Test URL checking functionality."""
+
+    @patch('app.get_status_code')
+    @patch('app.sanitize_url')
+    def test_check_url_missing(self, mock_sanitize, mock_status, client):
+        """Test URL status checking without the required URL parameter."""
+        response = client.get('/check')
+
+        assert response.status_code == 400
+        mock_sanitize.assert_not_called()
+        mock_status.assert_not_called()
     
     @patch('app.sanitize_url')
     @patch('app.get_status_code')
