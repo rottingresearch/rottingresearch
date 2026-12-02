@@ -279,8 +279,14 @@ def validateCaptcha(response: str):
     if not response or not app.config['CAPTCHA_SECRET_KEY']:
         return False
     
-    res = requests.post(
-        'https://www.google.com/recaptcha/api/siteverify?secret='+app.config['CAPTCHA_SECRET_KEY']+'&response='+response).json()
+    try:
+        res = requests.post(
+            'https://www.google.com/recaptcha/api/siteverify',
+            data={'secret': app.config['CAPTCHA_SECRET_KEY'], 'response': response},
+            timeout=5,
+        ).json()
+    except requests.RequestException:
+        return False
     
     return res['success']
 
