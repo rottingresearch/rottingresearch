@@ -1,5 +1,6 @@
 from unittest.mock import patch, Mock
 from io import BytesIO
+import os
 from flask import session
 from app import app, allowed_file, validateCaptcha, pdfdata
 
@@ -180,7 +181,7 @@ class TestPDFData:
             assert arxiv == []
             assert doi == []
             assert task_id == 'task_id_123'
-            assert session['path'] == '/test/path.pdf'
+            assert 'path' not in session
 
 
 class TestCheckRoute:
@@ -257,14 +258,44 @@ class TestDownloadPDF:
         
         with client.session_transaction() as sess:
             sess['file'] = 'test'
-            sess['path'] = '/test/path.pdf'
+            sess['upload_id'] = 'a' * 32
+            sess['path'] = '/etc/passwd'
             sess['type'] = 'file'
+        with open(os.path.join(app.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'), 'wb') as pdf:
+            pdf.write(b'%PDF')
         
         client.get('/downloadpdf')
         
-        mock_linkrot.assert_called_once()
+        mock_linkrot.assert_called_once_with(
+            os.path.join(app.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'))
         mock_linkrot_instance.download_pdfs.assert_called_once()
         mock_archive.assert_called_once()
         mock_mkdir.assert_called_once()
         assert mock_remove.call_count == 2
         mock_rmtree.assert_called_once()
+
+    @patch('app.linkrot.linkrot')
+    @patch('app.shutil.make_archive')
+    @patch('app.os.mkdir')
+    @patch('app.os.remove')
+    @patch('app.shutil.rmtree')
+    @patch('app.send_from_directory')
+    def test_download_rejects_traversal_filename(
+            self, mock_send, mock_rmtree, mock_remove, mock_mkdir,
+            mock_archive, mock_linkrot, client):
+        """Reject forged session filenames before filesystem operations."""
+        with client.session_transaction() as sess:
+            sess['file'] = 'outside'
+            sess['upload_id'] = '../outside'
+            sess['path'] = '/etc/passwd'
+            sess['type'] = 'file'
+
+        response = client.get('/downloadpdf')
+
+        assert response.status_code == 400
+        mock_mkdir.assert_not_called()
+        mock_archive.assert_not_called()
+        mock_remove.assert_not_called()
+        mock_rmtree.assert_not_called()
+        mock_linkrot.assert_not_called()
+        mock_send.assert_not_called()
