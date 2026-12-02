@@ -1,7 +1,9 @@
+import hashlib
 import os
 import shutil
 from datetime import timedelta
 import linkrot
+import redis
 from werkzeug.utils import secure_filename
 from flask import Flask, render_template, request, session, send_from_directory, after_this_request
 from linkrot.downloader import sanitize_url, get_status_code
@@ -16,6 +18,9 @@ import requests
 
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = utilites.get_tmp_folder()  # '/tmp/'
+app.config['MAX_CONTENT_LENGTH'] = 32 * 1024 * 1024
+app.config['UPLOAD_RATE_LIMIT'] = 10
+app.config['UPLOAD_RATE_WINDOW_SECONDS'] = 60 * 60
 app.secret_key = os.environ.get('APP_SECRET_KEY')
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -32,11 +37,42 @@ app.config['CAPTCHA_SECRET_KEY'] = os.environ.get('CAPTCHA_SECRET_KEY')
 app.config['ENV'] = os.environ.get('ENV')
 celery_app = celery_init_app(app)
 app.extensions["celery"] = celery_app
+app.extensions["upload_rate_limit_redis"] = redis.Redis.from_url(broker)
 
 app.config['CAPTCHA_DISPLAY'] = "block" if app.config['ENV'] == "PROD" else "none"
 
 ALLOWED_EXTENSIONS = set(['pdf'])
 MAX_THREADS_DEFAULT = 30
+UPLOAD_RATE_LIMIT_SCRIPT = """
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then
+    redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return count
+"""
+
+
+@app.before_request
+def limit_upload_rate():
+    if request.endpoint != 'upload_pdf' or request.method != 'POST':
+        return None
+
+    client_ip = request.remote_addr or 'unknown'
+    key = 'upload-rate-limit:' + hashlib.sha256(client_ip.encode()).hexdigest()
+    window = app.config['UPLOAD_RATE_WINDOW_SECONDS']
+    try:
+        count = app.extensions['upload_rate_limit_redis'].eval(
+            UPLOAD_RATE_LIMIT_SCRIPT, 1, key, window)
+    except redis.RedisError:
+        app.logger.exception("Upload rate limiter is unavailable")
+        return Response("Upload service temporarily unavailable", status=503)
+
+    if count > app.config['UPLOAD_RATE_LIMIT']:
+        return Response(
+            "Too many upload attempts",
+            status=429,
+            headers={'Retry-After': str(window)},
+        )
 
 
 def allowed_file(filename):
@@ -260,4 +296,3 @@ def validateCaptcha(response: str):
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8080)
-
