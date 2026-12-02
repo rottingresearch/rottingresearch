@@ -1,6 +1,7 @@
 from unittest.mock import patch, Mock
 from io import BytesIO
 from flask import session
+import requests
 from app import app, allowed_file, validateCaptcha, pdfdata
 
 
@@ -134,11 +135,13 @@ class TestUploadPDF:
 class TestValidateCaptcha:
     """Test captcha validation."""
     
-    def test_validate_captcha_dev_env(self, monkeypatch):
+    @patch('requests.post')
+    def test_validate_captcha_dev_env(self, mock_post, monkeypatch):
         """Test captcha validation in dev environment."""
         monkeypatch.setitem(app.config, 'ENV', 'DEV')
         result = validateCaptcha('any_response')
         assert result is True
+        mock_post.assert_not_called()
     
     @patch('requests.post')
     def test_validate_captcha_prod_env_success(self, mock_post):
@@ -147,9 +150,13 @@ class TestValidateCaptcha:
         app.config['CAPTCHA_SECRET_KEY'] = 'test_secret'
         mock_post.return_value.json.return_value = {'success': True}
         
-        result = validateCaptcha('valid_response')
+        result = validateCaptcha('valid_response&secret=other+value')
         assert result is True
-        mock_post.assert_called_once()
+        mock_post.assert_called_once_with(
+            'https://www.google.com/recaptcha/api/siteverify',
+            data={'secret': 'test_secret', 'response': 'valid_response&secret=other+value'},
+            timeout=5,
+        )
     
     @patch('requests.post')
     def test_validate_captcha_prod_env_failure(self, mock_post):
@@ -160,6 +167,15 @@ class TestValidateCaptcha:
         
         result = validateCaptcha('invalid_response')
         assert result is False
+
+    @patch('requests.post')
+    def test_validate_captcha_request_failure(self, mock_post, monkeypatch):
+        """Test that network errors fail captcha validation."""
+        monkeypatch.setitem(app.config, 'ENV', 'PROD')
+        monkeypatch.setitem(app.config, 'CAPTCHA_SECRET_KEY', 'test_secret')
+        mock_post.side_effect = requests.Timeout
+
+        assert validateCaptcha('response') is False
 
 
 class TestPDFData:
