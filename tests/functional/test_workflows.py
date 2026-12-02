@@ -7,7 +7,7 @@ class TestFileUploadWorkflow:
     """Test the complete file upload workflow."""
     
     @patch('app.validateCaptcha')
-    @patch('app.pdfdata_task.delay')
+    @patch('app.pdfdata_task.apply_async')
     def test_complete_pdf_upload_workflow(self, mock_task, mock_captcha,
                                           client, sample_pdf_file):
         """Test complete PDF upload and processing workflow."""
@@ -80,7 +80,7 @@ class TestTaskResultWorkflow:
     """Test task result checking workflow."""
     
     @patch('app.AsyncResult')
-    def test_task_result_complete_workflow(self, mock_result, client):
+    def test_task_result_complete_workflow(self, mock_result, client, submitted_task_id):
         """Test complete task result workflow."""
         mock_result_instance = Mock()
         mock_result_instance.ready.return_value = True
@@ -91,7 +91,7 @@ class TestTaskResultWorkflow:
         }
         mock_result.return_value = mock_result_instance
         
-        response = client.get('/result/task_123')
+        response = client.get(f'/result/{submitted_task_id}')
         
         assert response.status_code == 200
         result_data = response.get_json()
@@ -100,7 +100,7 @@ class TestTaskResultWorkflow:
         assert 'metadata' in result_data['value']
     
     @patch('app.AsyncResult')
-    def test_task_result_pending_workflow(self, mock_result, client):
+    def test_task_result_pending_workflow(self, mock_result, client, submitted_task_id):
         """Test pending task result workflow."""
         mock_result_instance = Mock()
         mock_result_instance.ready.return_value = False
@@ -108,7 +108,7 @@ class TestTaskResultWorkflow:
         mock_result_instance.result = None
         mock_result.return_value = mock_result_instance
         
-        response = client.get('/result/task_123')
+        response = client.get(f'/result/{submitted_task_id}')
         
         assert response.status_code == 200
         result_data = response.get_json()
@@ -199,7 +199,7 @@ class TestSessionManagement:
     """Test session management across workflows."""
     
     @patch('app.validateCaptcha')
-    @patch('app.pdfdata_task.delay')
+    @patch('app.pdfdata_task.apply_async')
     def test_session_data_persistence(self, mock_task, mock_captcha,
                                       client, sample_pdf_file):
         """Test that session data persists across requests."""
