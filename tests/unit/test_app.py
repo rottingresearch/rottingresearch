@@ -1,5 +1,6 @@
 from unittest.mock import patch, Mock
 from io import BytesIO
+from urllib.parse import parse_qs
 from flask import session
 from app import app, allowed_file, validateCaptcha, pdfdata
 
@@ -134,32 +135,52 @@ class TestUploadPDF:
 class TestValidateCaptcha:
     """Test captcha validation."""
     
-    def test_validate_captcha_dev_env(self, monkeypatch):
+    @patch('requests.post')
+    def test_validate_captcha_dev_env(self, mock_post, monkeypatch):
         """Test captcha validation in dev environment."""
         monkeypatch.setitem(app.config, 'ENV', 'DEV')
         result = validateCaptcha('any_response')
         assert result is True
+        mock_post.assert_not_called()
     
     @patch('requests.post')
-    def test_validate_captcha_prod_env_success(self, mock_post):
+    def test_validate_captcha_prod_env_success(self, mock_post, monkeypatch):
         """Test successful captcha validation in prod environment."""
-        app.config['ENV'] = 'PROD'
-        app.config['CAPTCHA_SECRET_KEY'] = 'test_secret'
+        monkeypatch.setitem(app.config, 'ENV', 'PROD')
+        monkeypatch.setitem(app.config, 'CAPTCHA_SECRET_KEY', 'test_secret')
         mock_post.return_value.json.return_value = {'success': True}
         
         result = validateCaptcha('valid_response')
         assert result is True
-        mock_post.assert_called_once()
+        mock_post.assert_called_once_with(
+            'https://www.google.com/recaptcha/api/siteverify',
+            data={'secret': 'test_secret', 'response': 'valid_response'})
     
     @patch('requests.post')
-    def test_validate_captcha_prod_env_failure(self, mock_post):
+    def test_validate_captcha_prod_env_failure(self, mock_post, monkeypatch):
         """Test failed captcha validation in prod environment."""
-        app.config['ENV'] = 'PROD'
-        app.config['CAPTCHA_SECRET_KEY'] = 'test_secret'
+        monkeypatch.setitem(app.config, 'ENV', 'PROD')
+        monkeypatch.setitem(app.config, 'CAPTCHA_SECRET_KEY', 'test_secret')
         mock_post.return_value.json.return_value = {'success': False}
         
         result = validateCaptcha('invalid_response')
         assert result is False
+
+    @patch('requests.sessions.Session.send')
+    def test_validate_captcha_encodes_form_body(self, mock_send, monkeypatch):
+        monkeypatch.setitem(app.config, 'ENV', 'PROD')
+        monkeypatch.setitem(app.config, 'CAPTCHA_SECRET_KEY', 'secret&=+ value')
+        mock_send.return_value.json.return_value = {'success': True}
+
+        assert validateCaptcha('response&=+ value') is True
+
+        prepared_request = mock_send.call_args.args[0]
+        assert prepared_request.url == 'https://www.google.com/recaptcha/api/siteverify'
+        assert prepared_request.headers['Content-Type'] == 'application/x-www-form-urlencoded'
+        assert parse_qs(prepared_request.body) == {
+            'secret': ['secret&=+ value'],
+            'response': ['response&=+ value'],
+        }
 
 
 class TestPDFData:

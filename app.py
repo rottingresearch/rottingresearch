@@ -253,7 +253,8 @@ def validateCaptcha(response: str):
         return True
     
     res = requests.post(
-        'https://www.google.com/recaptcha/api/siteverify?secret='+app.config['CAPTCHA_SECRET_KEY']+'&response='+response).json()
+        'https://www.google.com/recaptcha/api/siteverify',
+        data={'secret': app.config['CAPTCHA_SECRET_KEY'], 'response': response}).json()
     
     return res['success']
 
