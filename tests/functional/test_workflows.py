@@ -46,34 +46,25 @@ class TestFileUploadWorkflow:
 
 
 class TestURLChecking:
-    """Test URL checking functionality."""
-    
-    @patch('app.sanitize_url')
-    @patch('app.get_status_code')
-    def test_url_check_workflow(self, mock_status, mock_sanitize, client):
-        """Test URL checking workflow."""
-        mock_sanitize.return_value = 'https://example.com'
-        mock_status.return_value = 200
-        
-        response = client.get('/check?url=example.com')
-        
-        assert response.status_code == 200
-        assert response.data == b'200'
-        mock_sanitize.assert_called_once_with('example.com')
-        mock_status.assert_called_once_with('https://example.com')
-    
-    @patch('app.sanitize_url')
-    @patch('app.get_status_code')
-    def test_url_check_error_workflow(self, mock_status, mock_sanitize,
-                                      client):
-        """Test URL checking with error."""
-        mock_sanitize.return_value = 'https://invalid.com'
-        mock_status.side_effect = Exception('Network error')
-        
-        # Flask re-raises exceptions in TESTING=True mode instead of returning
-        # a 500 response. Verify the exception propagates from the view.
-        with pytest.raises(Exception, match='Network error'):
-            client.get('/check?url=invalid.com')
+    """Test that standalone URL checks cannot trigger outbound requests."""
+
+    @pytest.mark.parametrize('url', [
+        'http://127.0.0.1/',
+        'http://169.254.169.254/latest/meta-data/',
+        'http://[::1]/',
+        'https://example.com/',
+        '',
+    ])
+    @patch('socket.getaddrinfo')
+    @patch('socket.socket.connect')
+    def test_url_check_is_unavailable(self, mock_connect, mock_resolve, client, url):
+        response = client.get('/check', query_string={'url': url})
+        assert response.status_code == 404
+        mock_resolve.assert_not_called()
+        mock_connect.assert_not_called()
+
+    def test_url_check_without_parameter_is_unavailable(self, client):
+        assert client.get('/check').status_code == 404
 
 
 class TestTaskResultWorkflow:

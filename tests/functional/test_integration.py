@@ -71,16 +71,9 @@ class TestApplicationIntegration:
             assert sess['file'] == 'research_paper'
             assert sess['type'] == 'file'
         
-        # Step 2: Check URL status (mock app-level helpers to avoid real network calls)
-        with patch('app.sanitize_url') as mock_san, \
-                patch('app.get_status_code') as mock_stat:
-            mock_san.return_value = 'https://example.com'
-            mock_stat.return_value = 200
-            check_response = client.get('/check?url=example.com')
-            assert check_response.status_code == 200
-            assert check_response.data == b'200'
-        
-        # Step 3: Simulate task completion and check result
+        assert b'scripts/analysis2.js' in upload_response.data
+
+        # Step 2: Simulate task completion and check result
         with patch('app.AsyncResult') as mock_result:
             mock_result_instance = Mock()
             mock_result_instance.ready.return_value = True
@@ -111,6 +104,7 @@ class TestApplicationIntegration:
             assert result_data['successful'] is True
             assert 'metadata' in result_data['value']
             assert 'result_data' in result_data['value']
+            assert result_data['value']['result_data'][0]['check'] == ['200', '200', '200']
     
     def test_error_scenarios_integration(self, client):
         """Test various error scenarios in the application."""
@@ -224,26 +218,3 @@ class TestApplicationIntegration:
         mock_send.assert_called_once()
         assert mock_remove.call_count == 2
         mock_rmtree.assert_called_once()
-    
-    @patch('app.sanitize_url')
-    @patch('app.get_status_code')
-    def test_url_checking_integration(self, mock_status, mock_sanitize,
-                                      client):
-        """Test URL checking integration with various scenarios."""
-        test_cases = [
-            ('example.com', 'https://example.com', 200),
-            ('broken-site.com', 'https://broken-site.com', 404),
-            # Timeout/error case
-            ('timeout-site.com', 'https://timeout-site.com', 0)
-        ]
-        
-        for input_url, sanitized_url, expected_status in test_cases:
-            mock_sanitize.return_value = sanitized_url
-            mock_status.return_value = expected_status
-            
-            response = client.get(f'/check?url={input_url}')
-            assert response.status_code == 200
-            assert response.data == str(expected_status).encode()
-            
-            mock_sanitize.assert_called_with(input_url)
-            mock_status.assert_called_with(sanitized_url)

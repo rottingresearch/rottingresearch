@@ -4,7 +4,6 @@ from datetime import timedelta
 import linkrot
 from werkzeug.utils import secure_filename
 from flask import Flask, render_template, request, session, send_from_directory, after_this_request
-from linkrot.downloader import sanitize_url, get_status_code
 from celery_init import celery_init_app
 from tasks import pdfdata_task
 from celery.result import AsyncResult
@@ -231,14 +230,6 @@ def downloadpdf():
     return send_from_directory(app.config['UPLOAD_FOLDER'], session['file']+'.zip', as_attachment=True)
 
 
-@app.route('/check')
-def check():
-    args = request.args
-    url = sanitize_url(args['url'])
-    status = get_status_code(url)
-    return str(status)
-
-
 @app.route("/result/<id>")
 def task_result(id: str) -> dict[str, object]:
     result = AsyncResult(id)
@@ -260,4 +251,3 @@ def validateCaptcha(response: str):
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8080)
-
