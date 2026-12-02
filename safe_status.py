@@ -39,7 +39,9 @@ def get_status_code(url):
             sock.settimeout(10)
             sock.connect(address)
             if parsed.scheme == "https":
-                sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+                context = ssl.create_default_context()
+                context.minimum_version = ssl.TLSVersion.TLSv1_2
+                sock = context.wrap_socket(sock, server_hostname=host)
             connection_host = "[" + host + "]" if ":" in host else host
             connection = http.client.HTTPConnection(connection_host, port, timeout=10)
             connection.sock = sock
