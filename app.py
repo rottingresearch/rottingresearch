@@ -149,7 +149,7 @@ def research():
 
 @app.route('/story')
 def story():
-    return render_template('story.html')
+    return render_template('404.html'), 404
 
 
 @app.route('/policies')
@@ -159,7 +159,7 @@ def policies():
 
 @app.route('/contact')
 def contact():
-    return render_template('contact.html')
+    return render_template('404.html'), 404
 
 
 @app.route('/contribute')
@@ -180,7 +180,8 @@ def upload_pdf():
         return render_template('upload.html', captcha=captcha_key, captcha_display=captcha_display, flash='none')
     
     if file and allowed_file(file.filename):
-        isCaptchaValid = validateCaptcha(request.form['g-recaptcha-response'])
+        isCaptchaValid = validateCaptcha(
+            request.form.get('g-recaptcha-response', ''))
         if isCaptchaValid:
             filename = secure_filename(file.filename)
             path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
@@ -233,8 +234,10 @@ def downloadpdf():
 
 @app.route('/check')
 def check():
-    args = request.args
-    url = sanitize_url(args['url'])
+    url = request.args.get('url')
+    if not url:
+        return 'Missing required query parameter: url', 400
+    url = sanitize_url(url)
     status = get_status_code(url)
     return str(status)
 
@@ -251,6 +254,8 @@ def task_result(id: str) -> dict[str, object]:
 def validateCaptcha(response: str):
     if app.config['ENV'] == "DEV":
         return True
+    if not response or not app.config['CAPTCHA_SECRET_KEY']:
+        return False
     
     res = requests.post(
         'https://www.google.com/recaptcha/api/siteverify?secret='+app.config['CAPTCHA_SECRET_KEY']+'&response='+response).json()
@@ -260,4 +265,3 @@ def validateCaptcha(response: str):
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8080)
-
