@@ -1,5 +1,6 @@
 from unittest.mock import patch, Mock
 from io import BytesIO
+import os
 
 
 class TestApplicationIntegration:
@@ -66,7 +67,7 @@ class TestApplicationIntegration:
         # Verify session was set correctly
         with client.session_transaction() as sess:
             assert 'file' in sess
-            assert 'path' in sess
+            assert 'upload_id' in sess
             assert 'type' in sess
             assert sess['file'] == 'research_paper'
             assert sess['type'] == 'file'
@@ -210,14 +211,19 @@ class TestApplicationIntegration:
         # Set up session as if file was uploaded
         with client.session_transaction() as sess:
             sess['file'] = 'test_document'
-            sess['path'] = '/tmp/test_document.pdf'
+            sess['upload_id'] = 'a' * 32
+            sess['path'] = '/etc/passwd'
             sess['type'] = 'file'
+        with open(os.path.join(
+                client.application.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'), 'wb') as pdf:
+            pdf.write(b'%PDF')
         
         # Trigger download
         client.get('/downloadpdf')
         
         # Verify all file operations were called
-        mock_linkrot.assert_called_once_with('/tmp/test_document.pdf')
+        mock_linkrot.assert_called_once_with(os.path.join(
+            client.application.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'))
         mock_linkrot_instance.download_pdfs.assert_called_once()
         mock_mkdir.assert_called_once()
         mock_archive.assert_called_once()

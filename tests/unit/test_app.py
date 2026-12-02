@@ -1,6 +1,8 @@
 from unittest.mock import patch, Mock
 from io import BytesIO
+import os
 from flask import session
+import requests
 from app import app, allowed_file, validateCaptcha, pdfdata
 
 
@@ -55,6 +57,16 @@ class TestRoutes:
         """Test research page."""
         response = client.get('/research')
         assert response.status_code == 200
+
+    def test_story_page_missing_template(self, client):
+        """Test the unavailable story page returns a not found response."""
+        response = client.get('/story')
+        assert response.status_code == 404
+
+    def test_contact_page_missing_template(self, client):
+        """Test the unavailable contact page returns a not found response."""
+        response = client.get('/contact')
+        assert response.status_code == 404
     
     def test_policies_page(self, client):
         """Test policies page."""
@@ -130,15 +142,27 @@ class TestUploadPDF:
         assert response.status_code == 200
         mock_captcha.assert_called_once()
 
+    @patch('app.requests.post')
+    def test_upload_missing_captcha(self, mock_post, client, sample_pdf_file):
+        """Test upload without a captcha response."""
+        with open(sample_pdf_file, 'rb') as f:
+            response = client.post('/', data={'file': (f, 'test.pdf')})
+
+        assert response.status_code == 200
+        assert b'reCAPTCHA verification failed!' in response.data
+        mock_post.assert_not_called()
+
 
 class TestValidateCaptcha:
     """Test captcha validation."""
     
-    def test_validate_captcha_dev_env(self, monkeypatch):
+    @patch('requests.post')
+    def test_validate_captcha_dev_env(self, mock_post, monkeypatch):
         """Test captcha validation in dev environment."""
         monkeypatch.setitem(app.config, 'ENV', 'DEV')
         result = validateCaptcha('any_response')
         assert result is True
+        mock_post.assert_not_called()
     
     @patch('requests.post')
     def test_validate_captcha_prod_env_success(self, mock_post):
@@ -147,9 +171,13 @@ class TestValidateCaptcha:
         app.config['CAPTCHA_SECRET_KEY'] = 'test_secret'
         mock_post.return_value.json.return_value = {'success': True}
         
-        result = validateCaptcha('valid_response')
+        result = validateCaptcha('valid_response&secret=other+value')
         assert result is True
-        mock_post.assert_called_once()
+        mock_post.assert_called_once_with(
+            'https://www.google.com/recaptcha/api/siteverify',
+            data={'secret': 'test_secret', 'response': 'valid_response&secret=other+value'},
+            timeout=5,
+        )
     
     @patch('requests.post')
     def test_validate_captcha_prod_env_failure(self, mock_post):
@@ -160,6 +188,15 @@ class TestValidateCaptcha:
         
         result = validateCaptcha('invalid_response')
         assert result is False
+
+    @patch('requests.post')
+    def test_validate_captcha_request_failure(self, mock_post, monkeypatch):
+        """Test that network errors fail captcha validation."""
+        monkeypatch.setitem(app.config, 'ENV', 'PROD')
+        monkeypatch.setitem(app.config, 'CAPTCHA_SECRET_KEY', 'test_secret')
+        mock_post.side_effect = requests.Timeout
+
+        assert validateCaptcha('response') is False
 
 
 class TestPDFData:
@@ -180,11 +217,21 @@ class TestPDFData:
             assert arxiv == []
             assert doi == []
             assert task_id == 'task_id_123'
-            assert session['path'] == '/test/path.pdf'
+            assert 'path' not in session
 
 
 class TestCheckRoute:
     """Test URL checking functionality."""
+
+    @patch('app.get_status_code')
+    @patch('app.sanitize_url')
+    def test_check_url_missing(self, mock_sanitize, mock_status, client):
+        """Test URL status checking without the required URL parameter."""
+        response = client.get('/check')
+
+        assert response.status_code == 400
+        mock_sanitize.assert_not_called()
+        mock_status.assert_not_called()
     
     @patch('app.sanitize_url')
     @patch('app.get_status_code')
@@ -257,14 +304,44 @@ class TestDownloadPDF:
         
         with client.session_transaction() as sess:
             sess['file'] = 'test'
-            sess['path'] = '/test/path.pdf'
+            sess['upload_id'] = 'a' * 32
+            sess['path'] = '/etc/passwd'
             sess['type'] = 'file'
+        with open(os.path.join(app.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'), 'wb') as pdf:
+            pdf.write(b'%PDF')
         
         client.get('/downloadpdf')
         
-        mock_linkrot.assert_called_once()
+        mock_linkrot.assert_called_once_with(
+            os.path.join(app.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'))
         mock_linkrot_instance.download_pdfs.assert_called_once()
         mock_archive.assert_called_once()
         mock_mkdir.assert_called_once()
         assert mock_remove.call_count == 2
         mock_rmtree.assert_called_once()
+
+    @patch('app.linkrot.linkrot')
+    @patch('app.shutil.make_archive')
+    @patch('app.os.mkdir')
+    @patch('app.os.remove')
+    @patch('app.shutil.rmtree')
+    @patch('app.send_from_directory')
+    def test_download_rejects_traversal_filename(
+            self, mock_send, mock_rmtree, mock_remove, mock_mkdir,
+            mock_archive, mock_linkrot, client):
+        """Reject forged session filenames before filesystem operations."""
+        with client.session_transaction() as sess:
+            sess['file'] = 'outside'
+            sess['upload_id'] = '../outside'
+            sess['path'] = '/etc/passwd'
+            sess['type'] = 'file'
+
+        response = client.get('/downloadpdf')
+
+        assert response.status_code == 400
+        mock_mkdir.assert_not_called()
+        mock_archive.assert_not_called()
+        mock_remove.assert_not_called()
+        mock_rmtree.assert_not_called()
+        mock_linkrot.assert_not_called()
+        mock_send.assert_not_called()
