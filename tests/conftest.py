@@ -7,7 +7,7 @@ from app import app
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
     """Create a test client for the Flask application."""
     # Set test configuration
     app.config['TESTING'] = True
@@ -17,6 +17,9 @@ def client():
     app.config['CAPTCHA_DISPLAY'] = 'none'
     app.config['CAPTCHA_KEY_ID'] = 'test-key'
     app.config['CAPTCHA_SECRET_KEY'] = 'test-secret'
+    monkeypatch.setattr(
+        app.extensions['upload_rate_limit_redis'], 'eval',
+        Mock(return_value=1))
     
     # Mock environment variables
     with patch.dict(os.environ, {

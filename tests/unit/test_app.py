@@ -130,6 +130,46 @@ class TestUploadPDF:
         assert response.status_code == 200
         mock_captcha.assert_called_once()
 
+    @patch('app.validateCaptcha')
+    def test_upload_exceeds_request_size_limit(self, mock_captcha, client, monkeypatch):
+        """Test uploads larger than the configured request limit are rejected."""
+        monkeypatch.setitem(app.config, 'MAX_CONTENT_LENGTH', 1024)
+
+        response = client.post('/', data={
+            'file': (BytesIO(b'x' * 2048), 'large.pdf'),
+        })
+
+        assert response.status_code == 413
+        mock_captcha.assert_not_called()
+
+    def test_upload_rate_limit_exceeded(self, client, monkeypatch):
+        """Test upload attempts over the per-IP limit are rejected."""
+        monkeypatch.setattr(
+            app.extensions['upload_rate_limit_redis'], 'eval',
+            Mock(return_value=11))
+
+        response = client.post('/', data={
+            'file': (BytesIO(b'pdf'), 'test.pdf'),
+        })
+
+        assert response.status_code == 429
+        assert response.headers['Retry-After'] == str(
+            app.config['UPLOAD_RATE_WINDOW_SECONDS'])
+
+    def test_upload_rate_limiter_failure_fails_closed(self, client, monkeypatch):
+        """Test uploads are blocked when the shared limiter is unavailable."""
+        from redis.exceptions import RedisError
+
+        monkeypatch.setattr(
+            app.extensions['upload_rate_limit_redis'], 'eval',
+            Mock(side_effect=RedisError('unavailable')))
+
+        response = client.post('/', data={
+            'file': (BytesIO(b'pdf'), 'test.pdf'),
+        })
+
+        assert response.status_code == 503
+
 
 class TestValidateCaptcha:
     """Test captcha validation."""
