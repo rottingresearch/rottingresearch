@@ -5,7 +5,6 @@ from datetime import timedelta
 import linkrot
 from werkzeug.utils import secure_filename
 from flask import Flask, render_template, request, session, send_from_directory, after_this_request, abort
-from linkrot.downloader import sanitize_url, get_status_code
 from celery_init import celery_init_app
 from tasks import pdfdata_task
 from celery.result import AsyncResult
@@ -252,16 +251,6 @@ def downloadpdf():
     return send_from_directory(
         upload_folder, archive_name + '.zip', as_attachment=True,
         download_name=download_name + '.zip')
-
-
-@app.route('/check')
-def check():
-    url = request.args.get('url')
-    if not url:
-        return 'Missing required query parameter: url', 400
-    url = sanitize_url(url)
-    status = get_status_code(url)
-    return str(status)
 
 
 @app.route("/result/<id>")

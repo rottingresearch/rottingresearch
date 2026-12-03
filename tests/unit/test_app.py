@@ -221,31 +221,15 @@ class TestPDFData:
 
 
 class TestCheckRoute:
-    """Test URL checking functionality."""
+    """Test that the standalone URL checking endpoint is unavailable."""
 
-    @patch('app.get_status_code')
-    @patch('app.sanitize_url')
-    def test_check_url_missing(self, mock_sanitize, mock_status, client):
-        """Test URL status checking without the required URL parameter."""
-        response = client.get('/check')
+    def test_check_url_is_unavailable(self, client):
+        response = client.get('/check', query_string={'url': 'https://example.com'})
+        assert response.status_code == 404
 
-        assert response.status_code == 400
-        mock_sanitize.assert_not_called()
-        mock_status.assert_not_called()
-    
-    @patch('app.sanitize_url')
-    @patch('app.get_status_code')
-    def test_check_url(self, mock_status, mock_sanitize, client):
-        """Test URL status checking."""
-        mock_sanitize.return_value = 'https://example.com'
-        mock_status.return_value = 200
-        
-        response = client.get('/check?url=example.com')
-        assert response.status_code == 200
-        assert response.data == b'200'
-        
-        mock_sanitize.assert_called_once_with('example.com')
-        mock_status.assert_called_once_with('https://example.com')
+    def test_check_is_not_in_sitemap(self, client):
+        response = client.get('/sitemap.xml')
+        assert b'/check</loc>' not in response.data
 
 
 class TestTaskResult:
