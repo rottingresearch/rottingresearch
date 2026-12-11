@@ -6,7 +6,7 @@ import pytest
 
 class TestFileUploadWorkflow:
     """Test the complete file upload workflow."""
-    
+
     @patch('app.validateCaptcha')
     @patch('app.pdfdata_task.delay')
     def test_complete_pdf_upload_workflow(self, mock_task, mock_captcha,
@@ -14,29 +14,29 @@ class TestFileUploadWorkflow:
         """Test complete PDF upload and processing workflow."""
         mock_captcha.return_value = True
         mock_task.return_value = Mock(id='task_123')
-        
+
         # Upload PDF file
         with open(sample_pdf_file, 'rb') as f:
             response = client.post('/', data={
                 'file': (f, 'test.pdf'),
                 'g-recaptcha-response': 'valid_captcha'
             })
-        
+
         assert response.status_code == 200
         mock_captcha.assert_called_once_with('valid_captcha')
         mock_task.assert_called_once()
-    
+
     def test_invalid_file_upload_workflow(self, client):
         """Test workflow with invalid file type."""
         data = {
             'file': (BytesIO(b'not a pdf'), 'test.txt'),
             'g-recaptcha-response': 'valid_captcha'
         }
-        
+
         response = client.post('/', data=data)
         assert response.status_code == 200
         # Should show error message for invalid file type
-    
+
     def test_missing_file_workflow(self, client):
         """Test workflow with missing file."""
         response = client.post('/', data={
@@ -48,21 +48,21 @@ class TestFileUploadWorkflow:
 
 class TestURLChecking:
     """Test URL checking functionality."""
-    
+
     @patch('app.sanitize_url')
     @patch('app.get_status_code')
     def test_url_check_workflow(self, mock_status, mock_sanitize, client):
         """Test URL checking workflow."""
         mock_sanitize.return_value = 'https://example.com'
         mock_status.return_value = 200
-        
+
         response = client.get('/check?url=example.com')
-        
+
         assert response.status_code == 200
         assert response.data == b'200'
         mock_sanitize.assert_called_once_with('example.com')
         mock_status.assert_called_once_with('https://example.com')
-    
+
     @patch('app.sanitize_url')
     @patch('app.get_status_code')
     def test_url_check_error_workflow(self, mock_status, mock_sanitize,
@@ -70,7 +70,7 @@ class TestURLChecking:
         """Test URL checking with error."""
         mock_sanitize.return_value = 'https://invalid.com'
         mock_status.side_effect = Exception('Network error')
-        
+
         # Flask re-raises exceptions in TESTING=True mode instead of returning
         # a 500 response. Verify the exception propagates from the view.
         with pytest.raises(Exception, match='Network error'):
@@ -79,7 +79,7 @@ class TestURLChecking:
 
 class TestTaskResultWorkflow:
     """Test task result checking workflow."""
-    
+
     @patch('app.AsyncResult')
     def test_task_result_complete_workflow(self, mock_result, client):
         """Test complete task result workflow."""
@@ -91,15 +91,15 @@ class TestTaskResultWorkflow:
             'result_data': []
         }
         mock_result.return_value = mock_result_instance
-        
+
         response = client.get('/result/task_123')
-        
+
         assert response.status_code == 200
         result_data = response.get_json()
         assert result_data['ready'] is True
         assert result_data['successful'] is True
         assert 'metadata' in result_data['value']
-    
+
     @patch('app.AsyncResult')
     def test_task_result_pending_workflow(self, mock_result, client):
         """Test pending task result workflow."""
@@ -108,9 +108,9 @@ class TestTaskResultWorkflow:
         mock_result_instance.successful.return_value = False
         mock_result_instance.result = None
         mock_result.return_value = mock_result_instance
-        
+
         response = client.get('/result/task_123')
-        
+
         assert response.status_code == 200
         result_data = response.get_json()
         assert result_data['ready'] is False
@@ -119,7 +119,7 @@ class TestTaskResultWorkflow:
 
 class TestDownloadWorkflow:
     """Test file download workflow."""
-    
+
     @patch('app.linkrot.linkrot')
     @patch('app.shutil.make_archive')
     @patch('app.os.mkdir')
@@ -133,19 +133,20 @@ class TestDownloadWorkflow:
         mock_linkrot_instance = Mock()
         mock_linkrot.return_value = mock_linkrot_instance
         mock_send.return_value = 'file_download'
-        
+
         # Set up session data
         with client.session_transaction() as sess:
             sess['file'] = 'test_document'
             sess['upload_id'] = 'a' * 32
             sess['path'] = '/etc/passwd'
             sess['type'] = 'file'
-        with open(os.path.join(
-                client.application.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'), 'wb') as pdf:
+        pdf_path = os.path.join(
+            client.application.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf')
+        with open(pdf_path, 'wb') as pdf:
             pdf.write(b'%PDF')
-        
+
         client.get('/downloadpdf')
-        
+
         # Verify all the expected calls were made
         mock_linkrot.assert_called_once_with(os.path.join(
             client.application.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'))
@@ -159,7 +160,7 @@ class TestDownloadWorkflow:
 
 class TestNavigationWorkflow:
     """Test navigation between pages."""
-    
+
     def test_navigation_workflow(self, client):
         """Test navigation between different pages."""
         pages = [
@@ -171,7 +172,7 @@ class TestNavigationWorkflow:
             '/policies',
             '/contribute'
         ]
-        
+
         for page in pages:
             response = client.get(page)
             assert response.status_code == 200
@@ -179,22 +180,22 @@ class TestNavigationWorkflow:
 
 class TestErrorHandling:
     """Test error handling workflows."""
-    
+
     def test_404_error_workflow(self, client):
         """Test 404 error handling."""
         response = client.get('/nonexistent-page')
         assert response.status_code == 404
-    
+
     @patch('app.validateCaptcha')
     def test_captcha_validation_error_workflow(self, mock_captcha, client):
         """Test captcha validation error workflow."""
         mock_captcha.return_value = False
-        
+
         data = {
             'file': (BytesIO(b'%PDF-1.4\ntest'), 'test.pdf'),
             'g-recaptcha-response': 'invalid_captcha'
         }
-        
+
         response = client.post('/', data=data)
         assert response.status_code == 200
         # Should return to upload form with captcha error
@@ -203,7 +204,7 @@ class TestErrorHandling:
 
 class TestSessionManagement:
     """Test session management across workflows."""
-    
+
     @patch('app.validateCaptcha')
     @patch('app.pdfdata_task.delay')
     def test_session_data_persistence(self, mock_task, mock_captcha,
@@ -211,14 +212,14 @@ class TestSessionManagement:
         """Test that session data persists across requests."""
         mock_captcha.return_value = True
         mock_task.return_value = Mock(id='task_123')
-        
+
         # Upload file and check session
         with open(sample_pdf_file, 'rb') as f:
             client.post('/', data={
                 'file': (f, 'test.pdf'),
                 'g-recaptcha-response': 'valid_captcha'
             })
-        
+
         # Check that session contains expected data
         with client.session_transaction() as sess:
             assert 'file' in sess

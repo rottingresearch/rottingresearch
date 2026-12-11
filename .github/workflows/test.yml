@@ -62,8 +62,7 @@ jobs:
     - name: Run linting
       run: |
         pip install flake8
-        flake8 app.py tasks.py utilites.py celery_init.py --count --select=E9,F63,F7,F82 --show-source --statistics
-        flake8 app.py tasks.py utilites.py celery_init.py --count --exit-zero --max-complexity=10 --max-line-length=79 --statistics
+        flake8 . --count --show-source --statistics
 
     - name: Run unit tests
       run: |

@@ -10,7 +10,8 @@ def get_status_code(url):
         url = "http://" + url
 
     for _ in range(6):
-        if any(ord(char) <= 32 or ord(char) == 127 for char in url) or "\\" in url:
+        if (any(ord(char) <= 32 or ord(char) == 127 for char in url)
+                or "\\" in url):
             raise ValueError("Invalid URL")
         parsed = urlsplit(url)
         if (parsed.scheme not in ("http", "https") or not parsed.hostname
@@ -29,7 +30,8 @@ def get_status_code(url):
         for family, socktype, proto, _, address in addresses:
             ip = ipaddress.ip_address(address[0])
             if (not ip.is_global or ip.is_multicast
-                    or (ip.version == 6 and (ip.ipv4_mapped or ip.sixtofour or ip.teredo))):
+                    or (ip.version == 6
+                        and (ip.ipv4_mapped or ip.sixtofour or ip.teredo))):
                 raise ValueError("Non-public address")
 
         family, socktype, proto, _, address = addresses[0]
@@ -43,11 +45,13 @@ def get_status_code(url):
                 context.minimum_version = ssl.TLSVersion.TLSv1_2
                 sock = context.wrap_socket(sock, server_hostname=host)
             connection_host = "[" + host + "]" if ":" in host else host
-            connection = http.client.HTTPConnection(connection_host, port, timeout=10)
+            connection = http.client.HTTPConnection(
+                connection_host, port, timeout=10)
             connection.sock = sock
             target = quote(parsed.path or "/", safe="/%:@!$&'()*+,;=-._~")
             if parsed.query:
-                target += "?" + quote(parsed.query, safe="/%?:@!$&'()*+,;=-._~")
+                target += "?" + quote(parsed.query,
+                                      safe="/%?:@!$&'()*+,;=-._~")
             connection.request("HEAD", target)
             response = connection.getresponse()
             status = response.status
