@@ -21,6 +21,17 @@ Pull requests are the best way to propose changes to the codebase (we use Github
 -     Make sure your code lints.
 -     Issue that pull request!
 
+Python lint checks run on the whole repository. Install and run them locally:
+
+```sh
+pip install flake8 pylint -r requirements.txt
+flake8 . --count --show-source --statistics
+git ls-files -z '*.py' | xargs -0 pylint --errors-only
+```
+
+Flake8 enforces its default PEP 8 and Pyflakes checks (including the 79
+character line limit); Pylint additionally reports errors.
+
 Any contributions you make will be under the MIT Software License
 
 In short, when you submit code changes, your submissions are understood to be under the same MIT License that covers the project. Feel free to contact the maintainers if that's a concern.
