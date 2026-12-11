@@ -1,6 +1,7 @@
 from unittest.mock import patch, Mock
 from io import BytesIO
 import os
+import time
 
 
 class TestApplicationIntegration:
@@ -212,6 +213,7 @@ class TestApplicationIntegration:
         with client.session_transaction() as sess:
             sess['file'] = 'test_document'
             sess['upload_id'] = 'a' * 32
+            sess['upload_timestamp'] = time.time()
             sess['path'] = '/etc/passwd'
             sess['type'] = 'file'
         with open(os.path.join(

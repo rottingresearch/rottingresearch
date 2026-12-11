@@ -1,6 +1,7 @@
 from unittest.mock import patch, Mock
 from io import BytesIO
 import os
+import time
 from flask import session
 import requests
 from app import app, allowed_file, validateCaptcha, pdfdata
@@ -305,6 +306,7 @@ class TestDownloadPDF:
         with client.session_transaction() as sess:
             sess['file'] = 'test'
             sess['upload_id'] = 'a' * 32
+            sess['upload_timestamp'] = time.time()
             sess['path'] = '/etc/passwd'
             sess['type'] = 'file'
         with open(os.path.join(app.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'), 'wb') as pdf:
@@ -319,6 +321,31 @@ class TestDownloadPDF:
         mock_mkdir.assert_called_once()
         assert mock_remove.call_count == 2
         mock_rmtree.assert_called_once()
+
+    def test_download_rejects_missing_upload_timestamp(self, client):
+        """Reject download sessions without a signed upload timestamp."""
+        with client.session_transaction() as sess:
+            sess['file'] = 'test'
+            sess['upload_id'] = 'a' * 32
+            sess['type'] = 'file'
+
+        response = client.get('/downloadpdf')
+
+        assert response.status_code == 400
+
+    def test_download_rejects_expired_upload_timestamp(self, client):
+        """Reject download sessions that exceed the upload lifetime."""
+        with client.session_transaction() as sess:
+            sess['file'] = 'test'
+            sess['upload_id'] = 'a' * 32
+            sess['upload_timestamp'] = (
+                time.time() -
+                app.config['PERMANENT_SESSION_LIFETIME'].total_seconds() - 1)
+            sess['type'] = 'file'
+
+        response = client.get('/downloadpdf')
+
+        assert response.status_code == 400
 
     @patch('app.linkrot.linkrot')
     @patch('app.shutil.make_archive')
