@@ -6,12 +6,13 @@ import uuid
 from datetime import timedelta
 import linkrot
 from werkzeug.utils import secure_filename
-from flask import Flask, render_template, request, session, send_from_directory, after_this_request, abort
+from flask import (Flask, render_template, request, session,
+                   send_from_directory, after_this_request, abort)
 from linkrot.downloader import sanitize_url, get_status_code
 from celery_init import celery_init_app
 from tasks import pdfdata_task
 from celery.result import AsyncResult
-from flask import Response, request
+from flask import Response
 from datetime import datetime
 from urllib.parse import urljoin
 import utilites
@@ -36,25 +37,29 @@ app.config['ENV'] = os.environ.get('ENV')
 celery_app = celery_init_app(app)
 app.extensions["celery"] = celery_app
 
-app.config['CAPTCHA_DISPLAY'] = "block" if app.config['ENV'] == "PROD" else "none"
+app.config['CAPTCHA_DISPLAY'] = (
+    "block" if app.config['ENV'] == "PROD" else "none")
 
 ALLOWED_EXTENSIONS = set(['pdf'])
 MAX_THREADS_DEFAULT = 30
 
 
 def allowed_file(filename):
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+    return ('.' in filename
+            and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS)
 
 
 @app.route('/', methods=['GET'])
 def upload_form():
     captcha_key = app.config['CAPTCHA_KEY_ID']
     captcha_display = app.config['CAPTCHA_DISPLAY']
-    return render_template('upload.html', captcha=captcha_key, captcha_display=captcha_display, flash='')
+    return render_template('upload.html', captcha=captcha_key,
+                           captcha_display=captcha_display, flash='')
+
 
 @app.route('/sitemap.xml', methods=['GET'])
 def sitemap_xml():
-    #app.logger.debug("↳ sitemap_xml() fired")    # Debug log
+    # app.logger.debug("↳ sitemap_xml() fired")    # Debug log
     """
     Generates an XML sitemap dynamically based on all accessible GET routes.
     Only includes routes that do not require parameters.
@@ -75,12 +80,14 @@ def sitemap_xml():
     <priority>0.8</priority>
   </url>""")
     # Wrap all collected URLs in the <urlset> tag
-    xml = f"""<?xml version="1.0" encoding="UTF-8"?>   
+    xml = f"""<?xml version="1.0" encoding="UTF-8"?>\x20\x20\x20
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 {''.join(pages)}
 </urlset>"""
 
     return Response(xml, mimetype='application/xml')
+
+
 @app.route("/security.txt")
 def security_txt():
     return send_from_directory(
@@ -88,6 +95,7 @@ def security_txt():
         "security.txt",
         mimetype="text/plain"
     )
+
 
 @app.route("/robots.txt")
 def robots_txt():
@@ -123,12 +131,15 @@ def test_robots_txt_route():
         assert response.status_code == 200
         content_type = response.headers.get("Content-Type", "")
         assert content_type.startswith("text/plain")
-@app.errorhandler(404) 
-# inbuilt function which takes error as parameter 
-def not_found(e): 
-  
-# defining function 
-    return render_template("404.html"),404 
+
+
+@app.errorhandler(404)
+# inbuilt function which takes error as parameter
+def not_found(e):
+
+    # defining function
+    return render_template("404.html"), 404
+
 
 @app.route('/about', methods=['GET'])
 def about():
@@ -176,19 +187,22 @@ def upload_pdf():
     captcha_display = app.config['CAPTCHA_DISPLAY']
 
     if 'file' not in request.files:
-        return render_template('upload.html', captcha=captcha_key, captcha_display=captcha_display, flash='')
-    
+        return render_template('upload.html', captcha=captcha_key,
+                               captcha_display=captcha_display, flash='')
+
     file = request.files['file']
     if file.filename == '':
-        return render_template('upload.html', captcha=captcha_key, captcha_display=captcha_display, flash='none')
-    
+        return render_template('upload.html', captcha=captcha_key,
+                               captcha_display=captcha_display, flash='none')
+
     if file and allowed_file(file.filename):
         isCaptchaValid = validateCaptcha(
             request.form.get('g-recaptcha-response', ''))
         if isCaptchaValid:
             filename = secure_filename(file.filename)
             upload_id = uuid.uuid4().hex
-            path = os.path.join(app.config['UPLOAD_FOLDER'], upload_id + '.pdf')
+            path = os.path.join(
+                app.config['UPLOAD_FOLDER'], upload_id + '.pdf')
             session['file'] = os.path.splitext(filename)[0]
             session['upload_id'] = upload_id
             session['upload_timestamp'] = time.time()
@@ -205,9 +219,12 @@ def upload_pdf():
                                    filename=filename,
                                    task_id=task_id)
         else:
-            return render_template('upload.html', captcha=captcha_key, captcha_display=captcha_display, flash='captcha')
+            return render_template('upload.html', captcha=captcha_key,
+                                   captcha_display=captcha_display,
+                                   flash='captcha')
     else:
-        return render_template('upload.html', captcha=captcha_key, captcha_display=captcha_display, flash='pdf')
+        return render_template('upload.html', captcha=captcha_key,
+                               captcha_display=captcha_display, flash='pdf')
 
 
 def pdfdata(path):
@@ -225,7 +242,8 @@ def downloadpdf():
     current_time = time.time()
     if (session.get('type') != 'file' or not isinstance(upload_id, str)
             or len(upload_id) != 32
-            or any(character not in '0123456789abcdef' for character in upload_id)
+            or any(character not in '0123456789abcdef'
+                   for character in upload_id)
             or not isinstance(download_name, str) or not download_name
             or secure_filename(download_name) != download_name
             or isinstance(upload_timestamp, bool)
@@ -237,7 +255,8 @@ def downloadpdf():
         abort(400)
 
     upload_folder = os.path.realpath(app.config['UPLOAD_FOLDER'])
-    pdf_path = os.path.realpath(os.path.join(upload_folder, upload_id + '.pdf'))
+    pdf_path = os.path.realpath(os.path.join(
+        upload_folder, upload_id + '.pdf'))
     if (os.path.commonpath((upload_folder, pdf_path)) != upload_folder
             or not os.path.isfile(pdf_path)):
         abort(400)
@@ -246,11 +265,12 @@ def downloadpdf():
     archive_path = os.path.join(upload_folder, archive_name)
     download_folder_path = archive_path
     archive_zip_path = archive_path + '.zip'
-    if any(os.path.commonpath((upload_folder, os.path.realpath(path))) != upload_folder
+    if any(os.path.commonpath((upload_folder, os.path.realpath(path)))
+           != upload_folder
            for path in (archive_path, archive_zip_path)):
         abort(400)
 
-    @ after_this_request
+    @after_this_request
     def remove_file(response):
         os.remove(archive_zip_path)
         return response
@@ -284,21 +304,23 @@ def task_result(id: str) -> dict[str, object]:
         "value": result.result if (result.ready() and result.result) else None,
     }
 
+
 def validateCaptcha(response: str):
     if app.config['ENV'] == "DEV":
         return True
     if not response or not app.config['CAPTCHA_SECRET_KEY']:
         return False
-    
+
     try:
         res = requests.post(
             'https://www.google.com/recaptcha/api/siteverify',
-            data={'secret': app.config['CAPTCHA_SECRET_KEY'], 'response': response},
+            data={'secret': app.config['CAPTCHA_SECRET_KEY'],
+                  'response': response},
             timeout=5,
         ).json()
     except requests.RequestException:
         return False
-    
+
     return res['success']
 
 

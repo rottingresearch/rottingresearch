@@ -47,25 +47,30 @@ def test_mixed_dns_answers_are_rejected():
     with patch("safe_status.socket.getaddrinfo", return_value=[
         address("93.184.216.34"), address("10.0.0.1")
     ]), patch("safe_status.socket.socket") as make_socket:
-        assert sort_ref({"reftype": "pdf", "ref": "example.com/a.pdf"})["check"] == [0]
+        assert sort_ref(
+            {"reftype": "pdf", "ref": "example.com/a.pdf"})["check"] == [0]
         make_socket.assert_not_called()
 
 
 def test_public_https_is_pinned_and_verifies_original_hostname():
     response = Mock(status=200)
     response.getheader.return_value = None
-    with patch("safe_status.socket.getaddrinfo", return_value=[address("93.184.216.34", 443)]) as resolve, \
+    with patch("safe_status.socket.getaddrinfo",
+               return_value=[address("93.184.216.34", 443)]) as resolve, \
             patch("safe_status.socket.socket") as make_socket, \
             patch("safe_status.ssl.create_default_context") as context, \
             patch("safe_status.http.client.HTTPConnection") as connection:
         connection.return_value.getresponse.return_value = response
         assert get_status_code("https://example.com/path?q=1") == 200
-        resolve.assert_called_once_with("example.com", 443, type=socket.SOCK_STREAM)
-        make_socket.return_value.connect.assert_called_once_with(("93.184.216.34", 443))
+        resolve.assert_called_once_with(
+            "example.com", 443, type=socket.SOCK_STREAM)
+        make_socket.return_value.connect.assert_called_once_with(
+            ("93.184.216.34", 443))
         context.return_value.wrap_socket.assert_called_once_with(
             make_socket.return_value, server_hostname="example.com")
         assert context.return_value.minimum_version == ssl.TLSVersion.TLSv1_2
-        connection.return_value.request.assert_called_once_with("HEAD", "/path?q=1")
+        connection.return_value.request.assert_called_once_with(
+            "HEAD", "/path?q=1")
         connection.return_value.close.assert_called_once()
 
 
@@ -77,7 +82,8 @@ def test_redirect_to_private_address_is_blocked():
     ]) as resolve, patch("safe_status.socket.socket") as make_socket, \
             patch("safe_status.http.client.HTTPConnection") as connection:
         connection.return_value.getresponse.return_value = response
-        assert sort_ref({"reftype": "url", "ref": "http://example.com/"})["check"] == [0]
+        assert sort_ref(
+            {"reftype": "url", "ref": "http://example.com/"})["check"] == [0]
         assert resolve.call_count == 2
         make_socket.assert_called_once()
 
@@ -87,7 +93,8 @@ def test_public_relative_redirect_and_schemeless_url():
     redirect.getheader.return_value = "/next"
     success = Mock(status=200)
     success.getheader.return_value = None
-    with patch("safe_status.socket.getaddrinfo", return_value=[address("93.184.216.34")]), \
+    with patch("safe_status.socket.getaddrinfo",
+               return_value=[address("93.184.216.34")]), \
             patch("safe_status.socket.socket"), \
             patch("safe_status.http.client.HTTPConnection") as connection:
         connection.return_value.getresponse.side_effect = [redirect, success]
@@ -99,7 +106,8 @@ def test_public_relative_redirect_and_schemeless_url():
 def test_redirect_limit():
     response = Mock(status=302)
     response.getheader.return_value = "/again"
-    with patch("safe_status.socket.getaddrinfo", return_value=[address("93.184.216.34")]), \
+    with patch("safe_status.socket.getaddrinfo",
+               return_value=[address("93.184.216.34")]), \
             patch("safe_status.socket.socket"), \
             patch("safe_status.http.client.HTTPConnection") as connection:
         connection.return_value.getresponse.return_value = response
