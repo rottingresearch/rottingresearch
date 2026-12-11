@@ -1,4 +1,5 @@
 from unittest.mock import Mock, patch
+import pytest
 from tasks import pdfdata_task, sort_ref
 
 
@@ -178,3 +179,8 @@ class TestSortRef:
 
         assert result['check'] == [0]
         assert result['urls'] == ['https://example.com']
+
+    @patch('tasks.get_status_code', side_effect=KeyboardInterrupt)
+    def test_sort_ref_does_not_swallow_interrupt(self, mock_status):
+        with pytest.raises(KeyboardInterrupt):
+            sort_ref({'reftype': 'url', 'ref': 'https://example.com'})
