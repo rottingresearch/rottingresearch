@@ -1,5 +1,7 @@
+import math
 import os
 import shutil
+import time
 import uuid
 from datetime import timedelta
 import linkrot
@@ -189,6 +191,7 @@ def upload_pdf():
             path = os.path.join(app.config['UPLOAD_FOLDER'], upload_id + '.pdf')
             session['file'] = os.path.splitext(filename)[0]
             session['upload_id'] = upload_id
+            session['upload_timestamp'] = time.time()
             session['type'] = 'file'
             file.save(path)
             metadata, pdfs, urls, arxiv, doi, task_id = pdfdata(path)
@@ -218,11 +221,19 @@ def pdfdata(path):
 def downloadpdf():
     upload_id = session.get('upload_id')
     download_name = session.get('file')
+    upload_timestamp = session.get('upload_timestamp')
+    current_time = time.time()
     if (session.get('type') != 'file' or not isinstance(upload_id, str)
             or len(upload_id) != 32
             or any(character not in '0123456789abcdef' for character in upload_id)
             or not isinstance(download_name, str) or not download_name
-            or secure_filename(download_name) != download_name):
+            or secure_filename(download_name) != download_name
+            or isinstance(upload_timestamp, bool)
+            or not isinstance(upload_timestamp, (int, float))
+            or not math.isfinite(upload_timestamp)
+            or upload_timestamp > current_time
+            or current_time - upload_timestamp >
+            app.config['PERMANENT_SESSION_LIFETIME'].total_seconds()):
         abort(400)
 
     upload_folder = os.path.realpath(app.config['UPLOAD_FOLDER'])
