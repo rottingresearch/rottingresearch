@@ -12,6 +12,10 @@ Link rot is an established phenomenon that affects everyone who uses the interne
 
 Rotting Research allows academics and researchers to upload their work and check the reliability of their citations. It extracts all of the links from the document and then checks to see if the link is accessible to the public.
 
+For uploaded documents, status checks allow HTTP and HTTPS on ports 80 and 443 only.
+They reject non-public addresses and redirects to non-public destinations; blocked
+or unreachable links are reported as other errors. HTTPS certificates are verified.
+
 Check out our website at [rottingresearch.org](https://rottingresearch.org/).
 
 The status of our services can be observed at [status.rottingresearch.org/status/rr](https://status.rottingresearch.org/status/rr).
@@ -22,9 +26,16 @@ The status of our services can be observed at [status.rottingresearch.org/status
 - Pip3
 - Valkey (or Redis) key-value store
 
+Uploads require Google reCAPTCHA credentials in every environment, including
+local development. Set `CAPTCHA_KEY_ID` (site key) and `CAPTCHA_SECRET_KEY`
+(secret key) for your deployment's hostname. Without a secret key or a valid
+captcha response, uploads are rejected; `ENV=DEV` does not bypass verification.
+
 ## Docker Instructions  
 ### Local Development    
 - Set the `APP_SECRET_KEY="RANDOM_SECRET_KEY"`  
+- Export `CAPTCHA_KEY_ID` and `CAPTCHA_SECRET_KEY` in your shell (or set them in
+  a local `.env` file). Compose requires both values before starting.
 - Run the docker container using `docker-compose up --build`. You can use the
 `-d` flag to run the containers in 'detached' mode.  
 - Open [127.0.0.1:8080](http://127.0.0.1:8080) in your browser.  
@@ -58,7 +69,8 @@ and setup the environment variables
 - Install Python Packages: `pip3 install -r requirements.txt`  
 - Edit `app.py` and set `app.config['UPLOAD_FOLDER']` to a valid temporary folder.  
 - Set `APP_SECRET_KEY` environment variable - `setx APP_SECRET_KEY "random"`  
-- Set `ENV` running environment variable `setx ENV "DEV"` 
+- Set the captcha keys with `setx CAPTCHA_KEY_ID "your-site-key"` and
+  `setx CAPTCHA_SECRET_KEY "your-secret-key"`.
 - Run valkey `valkey-server`  
 - Set REDIS_URL environment `setx REDIS_URL "redis://localhost:6379"`  
 - Run app `python3 app.py`  

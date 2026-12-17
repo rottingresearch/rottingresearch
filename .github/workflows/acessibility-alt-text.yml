@@ -23,4 +23,4 @@ jobs:
     if: ${{ github.event.issue || github.event.pull_request || github.event.discussion }}
     steps:
       - name: Get action 'github/accessibility-alt-text-bot'
-        uses: github/accessibility-alt-text-bot@v1.2.0 # Set to latest
+        uses: github/accessibility-alt-text-bot@fa169a794321b2ca45336e6d9ff49dcae9ee22ef # v1.2.0
