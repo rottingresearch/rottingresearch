@@ -18,7 +18,10 @@ spec:
         image: rottingresearch/rottingresearch_worker
         env:
         - name: REDIS_URL
-          value: redis://redis:6379
+          valueFrom:
+            secretKeyRef:
+              name: redis-credentials
+              key: url
         - name: TMP_CUSTOM_DIR
           value: /tmp_dir/
         volumeMounts:

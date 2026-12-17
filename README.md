@@ -29,6 +29,9 @@ The status of our services can be observed at [status.rottingresearch.org/status
 ## Docker Instructions  
 ### Local Development    
 - Set the `APP_SECRET_KEY="RANDOM_SECRET_KEY"`  
+- Generate a broker password with `export REDIS_PASSWORD="$(openssl rand -hex 32)"`.
+  Keep it private and reuse it when restarting the stack. Compose requires at
+  least 64 lowercase hexadecimal characters; use a randomly generated value.
 - Run the docker container using `docker-compose up --build`. You can use the
 `-d` flag to run the containers in 'detached' mode.  
 - Open [127.0.0.1:8080](http://127.0.0.1:8080) in your browser.  
@@ -36,6 +39,23 @@ The status of our services can be observed at [status.rottingresearch.org/status
 As docker volume is used, any changes made are reflected immediately. To view 
 the container logs you can use `docker logs -f rottingresearch`. The `-f` flag 
 is used for following the logs.
+
+Compose keeps Valkey on a dedicated internal network shared only with the web
+and worker containers. The web and worker containers still need outbound access
+to check links. Redis authentication protects both the broker and result store;
+anyone with its password has full access to both. Do not expose the broker or
+share the password with other workloads.
+
+### Kubernetes
+
+The manifests expect an externally managed Redis/Valkey server. Configure it to
+require a strong password and restrict network access to the web and worker
+pods. Use TLS with certificate verification when traffic crosses untrusted
+networks. Create a Kubernetes Secret named `redis-credentials` with a `url`
+key containing the authenticated Redis URL (for example,
+`rediss://:URL_ENCODED_PASSWORD@redis:6379/0?ssl_cert_reqs=required`).
+Provision the Secret through your secret manager, not a checked-in manifest.
+The server's credentials and URL must match; both deployments use this Secret.
 
 ### Pulling Prebuilt Image 
 - The easiest way to get started is by using the prebuilt Docker image.

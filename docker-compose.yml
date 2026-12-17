@@ -19,18 +19,35 @@ services:
       - APP_SECRET_KEY=change_me
       - ENV=DEV
       - TMP_CUSTOM_DIR=/tmp_dir/
-      - REDIS_URL=redis://redis:6379
+      - REDIS_URL=redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD to a strong hexadecimal password}@redis:6379/0
     volumes:
       - app:/rr
       - cache_vol:/tmp_dir/
+    networks:
+      - default
+      - broker
 
   redis:
     container_name: redis
     image: "valkey/valkey:7"
-    depends_on:
-      - "worker"
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?Set REDIS_PASSWORD to a strong hexadecimal password}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        case "$$REDIS_PASSWORD" in
+          ''|*[!0-9a-f]*) echo "REDIS_PASSWORD must be at least 64 lowercase hexadecimal characters" >&2; exit 1 ;;
+        esac
+        if [ "$${#REDIS_PASSWORD}" -lt 64 ]; then
+          echo "REDIS_PASSWORD must be at least 64 lowercase hexadecimal characters" >&2
+          exit 1
+        fi
+        exec valkey-server --requirepass "$$REDIS_PASSWORD"
     volumes:
       - "redis:/data"
+    networks:
+      - broker
       
   worker:
     build:
@@ -42,10 +59,17 @@ services:
           path: .
     restart: unless-stopped
     environment:
-      - REDIS_URL=redis://redis:6379
+      - REDIS_URL=redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD to a strong hexadecimal password}@redis:6379/0
       - TMP_CUSTOM_DIR=/tmp_dir/
     volumes:
       - cache_vol:/tmp_dir/
+    networks:
+      - default
+      - broker
+
+networks:
+  broker:
+    internal: true
 
 volumes:
   redis: {}
