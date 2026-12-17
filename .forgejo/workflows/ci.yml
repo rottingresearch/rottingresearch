@@ -4,30 +4,29 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test-and-build:
     runs-on: host
+    container: python:3.15-slim
     steps:
-      - name: Checkout
+      - name: Install git
         run: |
-          set -e
-          rm -rf src && mkdir src && cd src
-          askpass=$(mktemp)
-          trap 'rm -f "$askpass"' EXIT
-          cat > "$askpass" <<'EOF'
-          #!/bin/sh
-          case "$1" in
-            *Username*) printf '%s\n' rotting-ci ;;
-            *Password*) cat /etc/gitea-runner/rr-token ;;
-            *) exit 1 ;;
-          esac
-          EOF
-          chmod 700 "$askpass"
-          GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 git clone --depth 1 "http://10.50.0.6:3000/marshalmiller/rottingresearch.git" .
+          apt-get update
+          apt-get install -y --no-install-recommends git
+          rm -rf /var/lib/apt/lists/*
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
+      - name: Verify runner token is unavailable
+        run: test ! -r /etc/gitea-runner/rr-token
       - name: Build venv (pin-workaround set)
         run: |
           set -e
-          cd src
           python3 -m venv venv
           PY=venv/bin/pip
           $PY install -q --upgrade pip
@@ -36,9 +35,7 @@ jobs:
           $PY install -q pytest pytest-flask pytest-cov pytest-mock
       - name: Unit tests
         run: |
-          cd src
           REDIS_URL=redis://localhost:6379 APP_SECRET_KEY=dummy ENV=DEV venv/bin/python -m pytest tests/unit -q
       - name: App import smoke
         run: |
-          cd src
           REDIS_URL=redis://localhost:6379 APP_SECRET_KEY=dummy ENV=DEV venv/bin/python -c "import app; print('app-import-OK routes:', len(list(app.app.url_map.iter_rules())))"
