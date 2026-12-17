@@ -366,6 +366,30 @@ class TestTaskResult:
 class TestDownloadPDF:
     """Test PDF download functionality."""
 
+    @pytest.mark.parametrize('suffix', ['.pdf', '', '.zip'])
+    @patch('app.linkrot.linkrot')
+    def test_download_rejects_symlink_outside_upload_folder(
+            self, mock_linkrot, client, tmp_path, suffix):
+        upload_id = 'a' * 32
+        folder = app.config['UPLOAD_FOLDER']
+        target = tmp_path / 'outside'
+        target.write_bytes(b'original')
+        os.symlink(target, os.path.join(folder, upload_id + suffix))
+        if suffix != '.pdf':
+            with open(os.path.join(folder, upload_id + '.pdf'), 'wb') as pdf:
+                pdf.write(b'%PDF')
+        with client.session_transaction() as sess:
+            sess['file'] = 'test'
+            sess['upload_id'] = upload_id
+            sess['upload_timestamp'] = time.time()
+            sess['type'] = 'file'
+
+        response = client.get('/downloadpdf')
+
+        assert response.status_code == 400
+        assert target.read_bytes() == b'original'
+        mock_linkrot.assert_not_called()
+
     def test_download_rejects_folder_outside_allowed_root(
             self, client, monkeypatch, tmp_path):
         root = tmp_path / 'allowed'
