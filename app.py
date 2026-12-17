@@ -46,6 +46,35 @@ ALLOWED_EXTENSIONS = set(['pdf'])
 MAX_THREADS_DEFAULT = 30
 
 
+@app.after_request
+def add_security_headers(response):
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Content-Security-Policy'] = (
+        "default-src 'self'; "
+        "base-uri 'self'; "
+        "form-action 'self'; "
+        "frame-ancestors 'none'; "
+        "object-src 'none'; "
+        "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com "
+        "https://www.google.com https://www.gstatic.com "
+        "https://cdnjs.cloudflare.com https://ajax.googleapis.com; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com "
+        "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+        "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; "
+        "img-src 'self' data: https://opencollective.com; "
+        "frame-src https://www.google.com/recaptcha/ "
+        "https://recaptcha.google.com/recaptcha/; "
+        "connect-src 'self' https://www.google-analytics.com "
+        "https://www.google.com https://www.gstatic.com"
+    )
+    if app.config['ENV'] == 'PROD':
+        response.headers['Strict-Transport-Security'] = (
+            'max-age=31536000; includeSubDomains'
+        )
+    return response
+
+
 def allowed_file(filename):
     return ('.' in filename
             and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS)
