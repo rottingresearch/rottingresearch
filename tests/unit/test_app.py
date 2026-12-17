@@ -1,6 +1,7 @@
 from unittest.mock import patch, Mock
 from io import BytesIO
 from types import SimpleNamespace
+from urllib.parse import urlsplit
 from xml.etree import ElementTree
 import os
 import time
@@ -54,8 +55,8 @@ class TestRoutes:
         }
         assert 'https://rottingresearch.org/' in locations
         assert 'https://rottingresearch.org/about' in locations
-        assert all(url.startswith('https://rottingresearch.org/')
-                   for url in locations)
+        assert all((urlsplit(url).scheme, urlsplit(url).netloc) ==
+                   ('https', 'rottingresearch.org') for url in locations)
         assert not any('<' in url or '>' in url for url in locations)
 
     def test_sitemap_escapes_route_in_xml(self, client, monkeypatch):
