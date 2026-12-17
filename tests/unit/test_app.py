@@ -2,6 +2,7 @@ from unittest.mock import patch, Mock
 from io import BytesIO
 import os
 import time
+from urllib.parse import urlparse
 import pytest
 from flask import session
 import requests
@@ -137,7 +138,12 @@ class TestSecurityHeaders:
         assert {'https://www.google.com', 'https://recaptcha.google.com'} <= directives['frame-src']
         assert {'https://fonts.googleapis.com', 'https://cdn.jsdelivr.net',
                 'https://cdnjs.cloudflare.com'} <= directives['style-src']
-        assert 'https://opencollective.com' in directives['img-src']
+        img_src_hosts = {
+            parsed.hostname
+            for src in directives['img-src']
+            if (parsed := urlparse(src)).hostname
+        }
+        assert 'opencollective.com' in img_src_hosts
 
 
 class TestUploadPDF:
