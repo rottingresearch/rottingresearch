@@ -123,15 +123,16 @@ class TestDownloadWorkflow:
 
     @patch('app.linkrot.linkrot')
     @patch('app.shutil.make_archive')
-    @patch('app.os.mkdir')
     @patch('app.os.remove')
     @patch('app.shutil.rmtree')
     @patch('app.send_from_directory')
     def test_download_workflow(self, mock_send, mock_rmtree, mock_remove,
-                               mock_mkdir, mock_archive, mock_linkrot,
-                               client):
+                               mock_archive, mock_linkrot, client):
         """Test complete download workflow."""
         mock_linkrot_instance = Mock()
+        mock_linkrot_instance.fn = 'source.pdf'
+        mock_linkrot_instance.summary = {}
+        mock_linkrot_instance.get_references.return_value = []
         mock_linkrot.return_value = mock_linkrot_instance
         mock_send.return_value = 'file_download'
 
@@ -152,8 +153,8 @@ class TestDownloadWorkflow:
         # Verify all the expected calls were made
         mock_linkrot.assert_called_once_with(os.path.join(
             client.application.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'))
-        mock_linkrot_instance.download_pdfs.assert_called_once()
-        mock_mkdir.assert_called_once()
+        mock_linkrot_instance.download_pdfs.assert_not_called()
+        mock_linkrot_instance.get_references.assert_called_once_with('pdf')
         mock_archive.assert_called_once()
         mock_send.assert_called_once()
         assert mock_remove.call_count == 2

@@ -1,6 +1,7 @@
 from unittest.mock import patch, Mock
 from io import BytesIO
 import os
+import socket
 import time
 from flask import session
 import requests
@@ -251,6 +252,17 @@ class TestCheckRoute:
         mock_sanitize.assert_called_once_with('example.com')
         mock_status.assert_called_once_with('https://example.com')
 
+    def test_check_rejects_private_destination(self, client):
+        address = (socket.AF_INET, socket.SOCK_STREAM,
+                   socket.IPPROTO_TCP, '', ('127.0.0.1', 80))
+        with patch('safe_status.socket.getaddrinfo',
+                   return_value=[address]), \
+                patch('safe_status.socket.socket') as make_socket:
+            response = client.get('/check?url=http://127.0.0.1/')
+
+        assert response.status_code == 400
+        make_socket.assert_not_called()
+
 
 class TestTaskResult:
     """Test task result endpoint."""
@@ -293,16 +305,20 @@ class TestTaskResult:
 class TestDownloadPDF:
     """Test PDF download functionality."""
 
+    @patch('app.download_pdf_references')
     @patch('app.linkrot.linkrot')
     @patch('app.shutil.make_archive')
-    @patch('app.os.mkdir')
     @patch('app.os.remove')
     @patch('app.shutil.rmtree')
     @patch('app.send_from_directory')
     def test_download_pdf(self, mock_send, mock_rmtree, mock_remove,
-                          mock_mkdir, mock_archive, mock_linkrot, client):
+                          mock_archive, mock_linkrot, mock_download_refs,
+                          client):
         """Test PDF download functionality."""
         mock_linkrot_instance = Mock()
+        mock_linkrot_instance.fn = 'source.pdf'
+        mock_linkrot_instance.summary = {}
+        mock_linkrot_instance.get_references.return_value = []
         mock_linkrot.return_value = mock_linkrot_instance
         mock_send.return_value = 'file_response'
 
@@ -320,9 +336,11 @@ class TestDownloadPDF:
 
         mock_linkrot.assert_called_once_with(
             os.path.join(app.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'))
-        mock_linkrot_instance.download_pdfs.assert_called_once()
+        mock_linkrot_instance.download_pdfs.assert_not_called()
+        mock_linkrot_instance.get_references.assert_called_once_with('pdf')
+        mock_download_refs.assert_called_once()
+        assert list(mock_download_refs.call_args.args[0]) == []
         mock_archive.assert_called_once()
-        mock_mkdir.assert_called_once()
         assert mock_remove.call_count == 2
         mock_rmtree.assert_called_once()
 
