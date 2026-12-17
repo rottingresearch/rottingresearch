@@ -15,8 +15,16 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 RUN pip install -r requirements.txt
 
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid 10001 --no-create-home \
+        --shell /usr/sbin/nologin app \
+    && mkdir -p /tmp_dir \
+    && chown 10001:10001 /tmp_dir
+
 # Copying files
 COPY . .
+
+USER 10001:10001
 
 # Start Flask App
 # CMD ["python", "app.py"]

@@ -12,12 +12,34 @@ spec:
     metadata:
       labels:
         app: rottingresearch
+        tier: rr
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: rr
         image: rottingresearch/rottingresearch
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: "1"
+            memory: 1Gi
         ports:
-        - containerPort: 8080
+        - containerPort: 8000
         env:
         - name: FLASK_APP
           value: app
@@ -32,10 +54,10 @@ spec:
           mountPath: /rr
         - name: cache-volume
           mountPath: /tmp_dir/
-        volumes:
-          - name: app-volume
-            persistentVolumeClaim:
+      volumes:
+      - name: app-volume
+        persistentVolumeClaim:
             claimName: app-pvc
-          - name: cache-volume
-            persistentVolumeClaim:
+      - name: cache-volume
+        persistentVolumeClaim:
             claimName: cache-pvc
