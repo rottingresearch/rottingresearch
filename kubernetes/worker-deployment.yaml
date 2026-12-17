@@ -8,10 +8,12 @@ spec:
   selector:
     matchLabels:
       app: rottingresearch
+      tier: worker
   template:
     metadata:
       labels:
         app: rottingresearch
+        tier: worker
     spec:
       containers:
       - name: worker
@@ -27,4 +29,4 @@ spec:
       volumes:
         - name: cache-volume
           persistentVolumeClaim:
-          claimName: cache-pvc
+            claimName: cache-pvc
