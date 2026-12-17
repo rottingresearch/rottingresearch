@@ -36,12 +36,10 @@ app.config['CELERY'] = dict(
 )
 app.config['CAPTCHA_KEY_ID'] = os.environ.get('CAPTCHA_KEY_ID')
 app.config['CAPTCHA_SECRET_KEY'] = os.environ.get('CAPTCHA_SECRET_KEY')
-app.config['ENV'] = os.environ.get('ENV')
 celery_app = celery_init_app(app)
 app.extensions["celery"] = celery_app
 
-app.config['CAPTCHA_DISPLAY'] = (
-    "block" if app.config['ENV'] == "PROD" else "none")
+app.config['CAPTCHA_DISPLAY'] = "block"
 
 ALLOWED_EXTENSIONS = set(['pdf'])
 MAX_THREADS_DEFAULT = 30
@@ -339,8 +337,6 @@ def task_result(id: str) -> dict[str, object]:
 
 
 def validateCaptcha(response: str):
-    if app.config['ENV'] == "DEV":
-        return True
     if not response or not app.config['CAPTCHA_SECRET_KEY']:
         return False
 

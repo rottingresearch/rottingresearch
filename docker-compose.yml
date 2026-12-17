@@ -17,7 +17,8 @@ services:
     environment:
       - FLASK_APP=app
       - APP_SECRET_KEY=change_me
-      - ENV=DEV
+      - CAPTCHA_KEY_ID=${CAPTCHA_KEY_ID:?Set CAPTCHA_KEY_ID}
+      - CAPTCHA_SECRET_KEY=${CAPTCHA_SECRET_KEY:?Set CAPTCHA_SECRET_KEY}
       - TMP_CUSTOM_DIR=/tmp_dir/
       - REDIS_URL=redis://redis:6379
     volumes:
