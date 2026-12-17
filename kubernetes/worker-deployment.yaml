@@ -12,10 +12,32 @@ spec:
     metadata:
       labels:
         app: rottingresearch
+        tier: worker
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: worker
         image: rottingresearch/rottingresearch_worker
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: "1"
+            memory: 1Gi
         env:
         - name: REDIS_URL
           value: redis://redis:6379
@@ -27,4 +49,4 @@ spec:
       volumes:
         - name: cache-volume
           persistentVolumeClaim:
-          claimName: cache-pvc
+            claimName: cache-pvc
