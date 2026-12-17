@@ -41,7 +41,30 @@ app.config['CAPTCHA_DISPLAY'] = (
     "block" if app.config['ENV'] == "PROD" else "none")
 
 ALLOWED_EXTENSIONS = set(['pdf'])
+UPLOAD_ALLOWED_ROOTS = tuple(os.path.realpath(path)
+                             for path in ('/tmp', '/tmp_dir'))
 MAX_THREADS_DEFAULT = 30
+
+
+def is_within_directory(directory, path):
+    try:
+        return os.path.commonpath((directory, path)) == directory
+    except ValueError:
+        return False
+
+
+def upload_folder():
+    folder = os.path.realpath(app.config['UPLOAD_FOLDER'])
+    if not any(is_within_directory(root, folder) for root in UPLOAD_ALLOWED_ROOTS):
+        abort(400, description="Invalid upload folder")
+    return folder
+
+
+def upload_path(folder, name):
+    path = os.path.join(folder, name)
+    if not is_within_directory(folder, os.path.realpath(path)):
+        abort(400, description="Invalid file path")
+    return path
 
 
 def allowed_file(filename):
@@ -201,13 +224,16 @@ def upload_pdf():
         if isCaptchaValid:
             filename = secure_filename(file.filename)
             upload_id = uuid.uuid4().hex
-            path = os.path.join(
-                app.config['UPLOAD_FOLDER'], upload_id + '.pdf')
+            path = upload_path(upload_folder(), upload_id + '.pdf')
+            try:
+                with open(path, 'xb') as destination:
+                    file.save(destination)
+            except FileExistsError:
+                abort(400, description="Invalid file path")
             session['file'] = os.path.splitext(filename)[0]
             session['upload_id'] = upload_id
             session['upload_timestamp'] = time.time()
             session['type'] = 'file'
-            file.save(path)
             metadata, pdfs, urls, arxiv, doi, task_id = pdfdata(path)
             return render_template('analysis.html',
                                    meta_titles=list(metadata.keys()),
@@ -254,19 +280,18 @@ def downloadpdf():
             app.config['PERMANENT_SESSION_LIFETIME'].total_seconds()):
         abort(400)
 
-    upload_folder = os.path.realpath(app.config['UPLOAD_FOLDER'])
+    folder = upload_folder()
     pdf_path = os.path.realpath(os.path.join(
-        upload_folder, upload_id + '.pdf'))
-    if (os.path.commonpath((upload_folder, pdf_path)) != upload_folder
+        folder, upload_id + '.pdf'))
+    if (not is_within_directory(folder, pdf_path)
             or not os.path.isfile(pdf_path)):
         abort(400)
 
     archive_name = upload_id
-    archive_path = os.path.join(upload_folder, archive_name)
+    archive_path = os.path.join(folder, archive_name)
     download_folder_path = archive_path
     archive_zip_path = archive_path + '.zip'
-    if any(os.path.commonpath((upload_folder, os.path.realpath(path)))
-           != upload_folder
+    if any(not is_within_directory(folder, os.path.realpath(path))
            for path in (archive_path, archive_zip_path)):
         abort(400)
 
@@ -281,7 +306,7 @@ def downloadpdf():
     os.remove(pdf_path)
     shutil.rmtree(download_folder_path)
     return send_from_directory(
-        upload_folder, archive_name + '.zip', as_attachment=True,
+        folder, archive_name + '.zip', as_attachment=True,
         download_name=download_name + '.zip')
 
 
