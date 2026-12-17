@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: rr
-        image: rottingresearch/rottingresearch
+        image: rottingresearch/rottingresearch@sha256:5715d7efba0819b4a3ff44cfe66b12c24fb154e876c8c379279b862008046d32
         ports:
         - containerPort: 8080
         env:
