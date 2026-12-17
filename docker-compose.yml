@@ -43,7 +43,7 @@ services:
           echo "REDIS_PASSWORD must be at least 64 lowercase hexadecimal characters" >&2
           exit 1
         fi
-        exec valkey-server --requirepass "$$REDIS_PASSWORD"
+        exec tini -- docker-entrypoint.sh valkey-server --requirepass "$$REDIS_PASSWORD"
     volumes:
       - "redis:/data"
     networks:
