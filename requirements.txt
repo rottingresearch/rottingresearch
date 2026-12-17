@@ -7,4 +7,4 @@ gunicorn==27.0.1
 linkrot==5.3.1
 redis==8.2.0
 celery==5.7.0
-google-cloud-recaptcha-enterprise==1.33.0
+google-cloud-recaptcha-enterprise==1.34.0
