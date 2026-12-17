@@ -2,6 +2,7 @@ from unittest.mock import patch, Mock
 from io import BytesIO
 import os
 import time
+import pytest
 from flask import session
 import requests
 from app import app, allowed_file, validateCaptcha, pdfdata
@@ -83,6 +84,42 @@ class TestRoutes:
         """Test 404 error handler."""
         response = client.get('/nonexistent-page')
         assert response.status_code == 404
+
+
+class TestSecurityHeaders:
+    @pytest.mark.parametrize('method,path,status', [
+        ('get', '/', 200),
+        ('post', '/', 200),
+        ('get', '/static/css/style.css', 200),
+        ('get', '/check', 400),
+        ('get', '/nonexistent-page', 404),
+    ])
+    def test_security_headers_on_responses(self, client, method, path, status):
+        response = getattr(client, method)(path)
+
+        assert response.status_code == status
+        assert response.headers['X-Frame-Options'] == 'DENY'
+        assert response.headers['X-Content-Type-Options'] == 'nosniff'
+        assert response.headers['Referrer-Policy'] == 'strict-origin-when-cross-origin'
+        assert response.headers['Permissions-Policy'] == (
+            'camera=(), microphone=(), geolocation=()')
+        directives = {
+            parts[0]: set(parts[1:])
+            for directive in response.headers['Content-Security-Policy'].split(';')
+            if (parts := directive.split())
+        }
+        assert directives['default-src'] == {"'self'"}
+        assert directives['frame-ancestors'] == {"'none'"}
+        assert directives['object-src'] == {"'none'"}
+        assert directives['base-uri'] == {"'self'"}
+        assert directives['form-action'] == {"'self'"}
+        assert {"'self'", "'unsafe-inline'", 'https://www.google.com',
+                'https://www.gstatic.com', 'https://www.googletagmanager.com',
+                'https://cdnjs.cloudflare.com', 'https://ajax.googleapis.com'} <= directives['script-src']
+        assert {'https://www.google.com', 'https://recaptcha.google.com'} <= directives['frame-src']
+        assert {'https://fonts.googleapis.com', 'https://cdn.jsdelivr.net',
+                'https://cdnjs.cloudflare.com'} <= directives['style-src']
+        assert 'https://opencollective.com' in directives['img-src']
 
 
 class TestUploadPDF:

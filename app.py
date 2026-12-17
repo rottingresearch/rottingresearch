@@ -44,6 +44,34 @@ ALLOWED_EXTENSIONS = set(['pdf'])
 MAX_THREADS_DEFAULT = 30
 
 
+@app.after_request
+def add_security_headers(response):
+    response.headers['Content-Security-Policy'] = (
+        "default-src 'self'; "
+        "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; "
+        "form-action 'self'; "
+        "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com "
+        "https://www.google.com https://www.gstatic.com "
+        "https://cdnjs.cloudflare.com https://ajax.googleapis.com; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com "
+        "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+        "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net "
+        "https://cdnjs.cloudflare.com; "
+        "img-src 'self' data: blob: https://opencollective.com "
+        "https://www.google.com https://www.gstatic.com "
+        "https://www.google-analytics.com https://www.googletagmanager.com; "
+        "connect-src 'self' https://www.google.com "
+        "https://www.google-analytics.com https://*.google-analytics.com "
+        "https://*.analytics.google.com https://www.googletagmanager.com; "
+        "frame-src https://www.google.com https://recaptcha.google.com"
+    )
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    response.headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=()'
+    return response
+
+
 def allowed_file(filename):
     return ('.' in filename
             and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS)
