@@ -14,7 +14,6 @@ def client():
     app.config['SECRET_KEY'] = 'test-secret-key'
     app.config['UPLOAD_FOLDER'] = tempfile.mkdtemp()
     app.config['ENV'] = 'TEST'
-    app.config['CAPTCHA_DISPLAY'] = 'none'
     app.config['CAPTCHA_KEY_ID'] = 'test-key'
     app.config['CAPTCHA_SECRET_KEY'] = 'test-secret'
 

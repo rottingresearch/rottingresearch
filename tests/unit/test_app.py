@@ -3,6 +3,7 @@ from io import BytesIO
 import os
 import time
 from flask import session
+import pytest
 import requests
 from app import app, allowed_file, validateCaptcha, pdfdata
 
@@ -38,6 +39,13 @@ class TestRoutes:
         response = client.get('/')
         assert response.status_code == 200
         assert b'upload.html' in response.data or b'captcha' in response.data
+
+    def test_upload_form_shows_captcha_in_dev(self, client, monkeypatch):
+        """Development mode must not hide the captcha widget."""
+        monkeypatch.setitem(app.config, 'ENV', 'DEV')
+        response = client.get('/')
+        assert b'display:block;' in response.data
+        assert b'data-sitekey="test-key"' in response.data
 
     def test_about_page(self, client):
         """Test about page."""
@@ -145,33 +153,53 @@ class TestUploadPDF:
         assert response.status_code == 200
         mock_captcha.assert_called_once()
 
+    @pytest.mark.parametrize('captcha_response', ['', 'invalid'])
+    @patch('app.pdfdata_task.delay')
     @patch('app.requests.post')
-    def test_upload_missing_captcha(self, mock_post, client, sample_pdf_file):
-        """Test upload without a captcha response."""
+    def test_upload_rejects_unverified_captcha(
+            self, mock_post, mock_task, client, sample_pdf_file,
+            monkeypatch, captcha_response):
+        """Development uploads must pass captcha before saving or queuing."""
+        monkeypatch.setitem(app.config, 'ENV', 'DEV')
+        mock_post.return_value.json.return_value = {'success': False}
         with open(sample_pdf_file, 'rb') as f:
-            response = client.post('/', data={'file': (f, 'test.pdf')})
+            response = client.post('/', data={
+                'file': (f, 'test.pdf'),
+                'g-recaptcha-response': captcha_response,
+            })
 
         assert response.status_code == 200
         assert b'reCAPTCHA verification failed!' in response.data
-        mock_post.assert_not_called()
+        assert os.listdir(app.config['UPLOAD_FOLDER']) == []
+        mock_task.assert_not_called()
+        if captcha_response:
+            mock_post.assert_called_once()
+        else:
+            mock_post.assert_not_called()
 
 
 class TestValidateCaptcha:
     """Test captcha validation."""
 
+    @pytest.mark.parametrize('env', ['DEV', 'PROD', 'TEST', None, ''])
+    @pytest.mark.parametrize('response,secret', [
+        ('', 'test_secret'), ('response', None), ('response', ''),
+    ])
     @patch('requests.post')
-    def test_validate_captcha_dev_env(self, mock_post, monkeypatch):
-        """Test captcha validation in dev environment."""
-        monkeypatch.setitem(app.config, 'ENV', 'DEV')
-        result = validateCaptcha('any_response')
-        assert result is True
+    def test_validate_captcha_missing_credentials(
+            self, mock_post, monkeypatch, env, response, secret):
+        """Missing responses or secrets fail closed in every environment."""
+        monkeypatch.setitem(app.config, 'ENV', env)
+        monkeypatch.setitem(app.config, 'CAPTCHA_SECRET_KEY', secret)
+        assert validateCaptcha(response) is False
         mock_post.assert_not_called()
 
+    @pytest.mark.parametrize('env', ['DEV', 'PROD', 'TEST', None, ''])
     @patch('requests.post')
-    def test_validate_captcha_prod_env_success(self, mock_post):
-        """Test successful captcha validation in prod environment."""
-        app.config['ENV'] = 'PROD'
-        app.config['CAPTCHA_SECRET_KEY'] = 'test_secret'
+    def test_validate_captcha_success(self, mock_post, monkeypatch, env):
+        """Successful verification is required in every environment."""
+        monkeypatch.setitem(app.config, 'ENV', env)
+        monkeypatch.setitem(app.config, 'CAPTCHA_SECRET_KEY', 'test_secret')
         mock_post.return_value.json.return_value = {'success': True}
 
         result = validateCaptcha('valid_response&secret=other+value')
@@ -183,20 +211,23 @@ class TestValidateCaptcha:
             timeout=5,
         )
 
+    @pytest.mark.parametrize('env', ['DEV', 'PROD', 'TEST', None, ''])
     @patch('requests.post')
-    def test_validate_captcha_prod_env_failure(self, mock_post):
-        """Test failed captcha validation in prod environment."""
-        app.config['ENV'] = 'PROD'
-        app.config['CAPTCHA_SECRET_KEY'] = 'test_secret'
+    def test_validate_captcha_failure(self, mock_post, monkeypatch, env):
+        """Failed verification rejects uploads in every environment."""
+        monkeypatch.setitem(app.config, 'ENV', env)
+        monkeypatch.setitem(app.config, 'CAPTCHA_SECRET_KEY', 'test_secret')
         mock_post.return_value.json.return_value = {'success': False}
 
         result = validateCaptcha('invalid_response')
         assert result is False
 
+    @pytest.mark.parametrize('env', ['DEV', 'PROD', 'TEST', None, ''])
     @patch('requests.post')
-    def test_validate_captcha_request_failure(self, mock_post, monkeypatch):
+    def test_validate_captcha_request_failure(
+            self, mock_post, monkeypatch, env):
         """Test that network errors fail captcha validation."""
-        monkeypatch.setitem(app.config, 'ENV', 'PROD')
+        monkeypatch.setitem(app.config, 'ENV', env)
         monkeypatch.setitem(app.config, 'CAPTCHA_SECRET_KEY', 'test_secret')
         mock_post.side_effect = requests.Timeout
 
