@@ -8,16 +8,18 @@ spec:
   selector:
     matchLabels:
       app: rottingresearch
+      tier: rr
   template:
     metadata:
       labels:
         app: rottingresearch
+        tier: rr
     spec:
       containers:
       - name: rr
         image: rottingresearch/rottingresearch@sha256:5715d7efba0819b4a3ff44cfe66b12c24fb154e876c8c379279b862008046d32
         ports:
-        - containerPort: 8080
+        - containerPort: 8000
         env:
         - name: FLASK_APP
           value: app
@@ -32,10 +34,10 @@ spec:
           mountPath: /rr
         - name: cache-volume
           mountPath: /tmp_dir/
-        volumes:
-          - name: app-volume
-            persistentVolumeClaim:
-            claimName: app-pvc
-          - name: cache-volume
-            persistentVolumeClaim:
-            claimName: cache-pvc
+      volumes:
+      - name: app-volume
+        persistentVolumeClaim:
+          claimName: app-pvc
+      - name: cache-volume
+        persistentVolumeClaim:
+          claimName: cache-pvc
