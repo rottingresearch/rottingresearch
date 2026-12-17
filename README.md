@@ -28,10 +28,17 @@ The status of our services can be observed at [status.rottingresearch.org/status
 
 ## Docker Instructions  
 ### Local Development    
-- Set the `APP_SECRET_KEY="RANDOM_SECRET_KEY"`  
+- Set a unique secret key, for example:
+  `export APP_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"`
 - Run the docker container using `docker-compose up --build`. You can use the
 `-d` flag to run the containers in 'detached' mode.  
 - Open [127.0.0.1:8080](http://127.0.0.1:8080) in your browser.  
+
+### Kubernetes
+Before applying `kubernetes/rr-deployment.yaml`, create a Kubernetes Secret
+named `rottingresearch-secrets` with a key named `app-secret-key`. Supply a
+unique random value through your normal secret-management process; the
+deployment does not provide a default signing key.
 
 As docker volume is used, any changes made are reflected immediately. To view 
 the container logs you can use `docker logs -f rottingresearch`. The `-f` flag 
