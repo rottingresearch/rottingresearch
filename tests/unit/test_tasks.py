@@ -1,6 +1,6 @@
 from unittest.mock import Mock, patch
 import pytest
-from tasks import pdfdata_task, sort_ref
+from tasks import TASK_TIMEOUT_SECONDS, pdfdata_task, sort_ref
 
 
 class TestPDFDataTask:
@@ -68,6 +68,26 @@ class TestPDFDataTask:
 
         assert result['metadata']['Title'] == 'Test PDF'
         assert result['result_data'] == []
+
+    @patch('tasks.monotonic', side_effect=[0, TASK_TIMEOUT_SECONDS])
+    @patch('tasks.group')
+    @patch('tasks.linkrot.linkrot')
+    def test_pdfdata_task_times_out_waiting_for_child_results(
+            self, mock_linkrot, mock_group, mock_monotonic):
+        mock_pdf = Mock()
+        mock_pdf.get_metadata.return_value = {}
+        mock_ref = Mock(reftype='url', ref='https://example.com')
+        mock_pdf.get_references.return_value = [mock_ref]
+        mock_linkrot.return_value = mock_pdf
+        group_result = Mock()
+        group_result.ready.return_value = False
+        mock_group.return_value.return_value = group_result
+
+        with pytest.raises(TimeoutError, match='Timed out waiting'):
+            pdfdata_task('/test/path.pdf')
+
+        group_result.ready.assert_called_once_with()
+        assert mock_monotonic.call_count == 2
 
 
 class TestSortRef:

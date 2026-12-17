@@ -3,7 +3,10 @@ from celery import group
 import linkrot
 from safe_status import get_status_code
 from urllib.parse import urlparse
-from time import sleep
+from time import monotonic, sleep
+
+TASK_TIMEOUT_SECONDS = 300
+TASK_TIME_LIMIT_SECONDS = 360
 
 
 @shared_task(ignore_result=False)
@@ -21,8 +24,12 @@ def pdfdata_task(path):
     g = group(sort_ref.s(dict(reftype=ref_row.reftype, ref=ref_row.ref))
               for ref_row in refs)
     res = g()
+    deadline = monotonic() + TASK_TIMEOUT_SECONDS
     while not res.ready():
-        sleep(1)
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise TimeoutError('Timed out waiting for reference tasks')
+        sleep(min(1, remaining))
     result_data = list()
     for child in res:
         result_data.append(child.result)
