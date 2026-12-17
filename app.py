@@ -15,6 +15,7 @@ from celery.result import AsyncResult
 from flask import Response
 from datetime import datetime
 from urllib.parse import urljoin
+from xml.sax.saxutils import escape
 import utilites
 import requests
 
@@ -66,7 +67,7 @@ def sitemap_xml():
     """
     pages = []
     lastmod = datetime.now().date().isoformat()
-    base_url = request.host_url.rstrip('/')
+    base_url = 'https://rottingresearch.org'
     # Loop through all routes in the app
     for rule in app.url_map.iter_rules():
         # Include only GET routes without arguments (i.e., static routes)
@@ -74,7 +75,7 @@ def sitemap_xml():
             url = urljoin(base_url, rule.rule)
             pages.append(f"""
   <url>
-    <loc>{url}</loc>
+    <loc>{escape(url)}</loc>
     <lastmod>{lastmod}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>

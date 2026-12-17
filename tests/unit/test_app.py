@@ -1,5 +1,8 @@
 from unittest.mock import patch, Mock
 from io import BytesIO
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+from xml.etree import ElementTree
 import os
 import time
 from flask import session
@@ -32,6 +35,40 @@ class TestAllowedFile:
 
 class TestRoutes:
     """Test Flask route handlers."""
+
+    def test_sitemap_uses_canonical_origin(self, client):
+        responses = [
+            client.get('/sitemap.xml', headers={'Host': host})
+            for host in ('rottingresearch.org', 'attacker.example',
+                         'attacker.example&injected')
+        ]
+        assert all(response.status_code == 200 for response in responses)
+        assert all(response.mimetype == 'application/xml'
+                   for response in responses)
+        assert all(response.data == responses[0].data
+                   for response in responses)
+        root = ElementTree.fromstring(responses[0].data)
+        locations = {
+            loc.text for loc in root.findall(
+                '{http://www.sitemaps.org/schemas/sitemap/0.9}url/'
+                '{http://www.sitemaps.org/schemas/sitemap/0.9}loc')
+        }
+        assert 'https://rottingresearch.org/' in locations
+        assert 'https://rottingresearch.org/about' in locations
+        assert all((urlsplit(url).scheme, urlsplit(url).netloc) ==
+                   ('https', 'rottingresearch.org') for url in locations)
+        assert not any('<' in url or '>' in url for url in locations)
+
+    def test_sitemap_escapes_route_in_xml(self, client, monkeypatch):
+        rule = SimpleNamespace(methods={'GET'}, arguments=set(),
+                               rule='/example&test')
+        monkeypatch.setattr(app.url_map, 'iter_rules', lambda: [rule])
+        response = client.get('/sitemap.xml')
+        root = ElementTree.fromstring(response.data)
+        location = root.find(
+            '{http://www.sitemaps.org/schemas/sitemap/0.9}url/'
+            '{http://www.sitemaps.org/schemas/sitemap/0.9}loc')
+        assert location.text == 'https://rottingresearch.org/example&test'
 
     def test_upload_form_get(self, client):
         """Test GET request to upload form."""
