@@ -7,10 +7,11 @@ from app import app
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
     """Create a test client for the Flask application."""
     # Set test configuration
     app.config['TESTING'] = True
+    monkeypatch.setitem(app.config, 'WTF_CSRF_ENABLED', False)
     app.config['SECRET_KEY'] = 'test-secret-key'
     app.config['UPLOAD_FOLDER'] = tempfile.mkdtemp()
     app.config['ENV'] = 'TEST'

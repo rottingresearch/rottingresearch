@@ -26,7 +26,7 @@ services:
 
   redis:
     container_name: redis
-    image: "valkey/valkey:7"
+    image: "valkey/valkey@sha256:b410d4e4938e7a9ed4d977df6bf1e86c5398d88982ea6ca62e0dc6a184b0063f"
     depends_on:
       - "worker"
     volumes:
