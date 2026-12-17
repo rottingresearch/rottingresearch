@@ -8,6 +8,7 @@ import linkrot
 from werkzeug.utils import secure_filename
 from flask import (Flask, render_template, request, session,
                    send_from_directory, after_this_request, abort)
+from flask_wtf.csrf import CSRFProtect
 from linkrot.downloader import sanitize_url, get_status_code
 from celery_init import celery_init_app
 from tasks import pdfdata_task
@@ -21,6 +22,7 @@ import requests
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = utilites.get_tmp_folder()  # '/tmp/'
 app.secret_key = os.environ.get('APP_SECRET_KEY')
+csrf = CSRFProtect(app)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 broker = os.environ['REDIS_URL']  # "redis://localhost"
