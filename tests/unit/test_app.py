@@ -5,6 +5,13 @@ import time
 from flask import session
 import requests
 from app import app, allowed_file, validateCaptcha, pdfdata
+from tasks import TASK_TIME_LIMIT_SECONDS
+
+
+class TestCeleryConfig:
+    def test_task_time_limit_is_configured(self):
+        assert app.config['CELERY']['task_time_limit'] == \
+            TASK_TIME_LIMIT_SECONDS
 
 
 class TestAllowedFile:

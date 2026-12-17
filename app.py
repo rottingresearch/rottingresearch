@@ -10,7 +10,7 @@ from flask import (Flask, render_template, request, session,
                    send_from_directory, after_this_request, abort)
 from linkrot.downloader import sanitize_url, get_status_code
 from celery_init import celery_init_app
-from tasks import pdfdata_task
+from tasks import pdfdata_task, TASK_TIME_LIMIT_SECONDS
 from celery.result import AsyncResult
 from flask import Response
 from datetime import datetime
@@ -30,6 +30,7 @@ app.config['CELERY'] = dict(
     broker_url=broker,
     result_backend=backend,
     task_ignore_result=False,
+    task_time_limit=TASK_TIME_LIMIT_SECONDS,
 )
 app.config['CAPTCHA_KEY_ID'] = os.environ.get('CAPTCHA_KEY_ID')
 app.config['CAPTCHA_SECRET_KEY'] = os.environ.get('CAPTCHA_SECRET_KEY')
