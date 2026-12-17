@@ -122,18 +122,10 @@ class TestDownloadWorkflow:
     """Test file download workflow."""
 
     @patch('app.linkrot.linkrot')
-    @patch('app.shutil.make_archive')
-    @patch('app.os.mkdir')
-    @patch('app.os.remove')
-    @patch('app.shutil.rmtree')
-    @patch('app.send_from_directory')
-    def test_download_workflow(self, mock_send, mock_rmtree, mock_remove,
-                               mock_mkdir, mock_archive, mock_linkrot,
-                               client):
+    def test_download_workflow(self, mock_linkrot, client):
         """Test complete download workflow."""
         mock_linkrot_instance = Mock()
         mock_linkrot.return_value = mock_linkrot_instance
-        mock_send.return_value = 'file_download'
 
         # Set up session data
         with client.session_transaction() as sess:
@@ -147,17 +139,16 @@ class TestDownloadWorkflow:
         with open(pdf_path, 'wb') as pdf:
             pdf.write(b'%PDF')
 
-        client.get('/downloadpdf')
+        response = client.get('/downloadpdf')
+        assert response.status_code == 200
+        response.get_data()
+        response.close()
 
         # Verify all the expected calls were made
         mock_linkrot.assert_called_once_with(os.path.join(
             client.application.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'))
         mock_linkrot_instance.download_pdfs.assert_called_once()
-        mock_mkdir.assert_called_once()
-        mock_archive.assert_called_once()
-        mock_send.assert_called_once()
-        assert mock_remove.call_count == 2
-        mock_rmtree.assert_called_once()
+        assert not os.path.exists(pdf_path)
 
 
 class TestNavigationWorkflow:

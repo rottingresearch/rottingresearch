@@ -2,6 +2,8 @@ from unittest.mock import patch, Mock
 from io import BytesIO
 import os
 import time
+import zipfile
+import pytest
 from flask import session
 import requests
 from app import app, allowed_file, validateCaptcha, pdfdata
@@ -294,17 +296,13 @@ class TestDownloadPDF:
     """Test PDF download functionality."""
 
     @patch('app.linkrot.linkrot')
-    @patch('app.shutil.make_archive')
-    @patch('app.os.mkdir')
-    @patch('app.os.remove')
-    @patch('app.shutil.rmtree')
-    @patch('app.send_from_directory')
-    def test_download_pdf(self, mock_send, mock_rmtree, mock_remove,
-                          mock_mkdir, mock_archive, mock_linkrot, client):
+    def test_download_pdf(self, mock_linkrot, client):
         """Test PDF download functionality."""
-        mock_linkrot_instance = Mock()
-        mock_linkrot.return_value = mock_linkrot_instance
-        mock_send.return_value = 'file_response'
+        def download(folder):
+            with open(os.path.join(folder, 'reference.pdf'), 'wb') as pdf:
+                pdf.write(b'reference')
+
+        mock_linkrot.return_value.download_pdfs.side_effect = download
 
         with client.session_transaction() as sess:
             sess['file'] = 'test'
@@ -316,15 +314,95 @@ class TestDownloadPDF:
         with open(pdf_path, 'wb') as pdf:
             pdf.write(b'%PDF')
 
-        client.get('/downloadpdf')
+        response = client.get('/downloadpdf')
 
-        mock_linkrot.assert_called_once_with(
-            os.path.join(app.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf'))
-        mock_linkrot_instance.download_pdfs.assert_called_once()
-        mock_archive.assert_called_once()
-        mock_mkdir.assert_called_once()
-        assert mock_remove.call_count == 2
-        mock_rmtree.assert_called_once()
+        assert response.status_code == 200
+        assert os.path.exists(pdf_path)
+        with zipfile.ZipFile(BytesIO(response.data)) as archive:
+            assert archive.read('reference.pdf') == b'reference'
+        assert response.content_length == len(response.data)
+        response.close()
+        assert not os.path.exists(pdf_path)
+        mock_linkrot.assert_called_once_with(pdf_path)
+
+    @pytest.mark.parametrize('failure', ['download', 'archive', 'send'])
+    def test_download_failure_cleans_workspace_and_allows_retry(
+            self, client, tmp_path, monkeypatch, failure):
+        """Failures leave the upload intact and do not block retries."""
+        monkeypatch.setattr('tempfile.tempdir', str(tmp_path))
+        with client.session_transaction() as sess:
+            sess.update(file='test', upload_id='a' * 32,
+                        upload_timestamp=time.time(), type='file')
+        pdf_path = os.path.join(app.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf')
+        with open(pdf_path, 'wb') as pdf:
+            pdf.write(b'%PDF')
+
+        with patch('app.linkrot.linkrot') as mock_linkrot:
+            target = {
+                'download': 'app.linkrot.linkrot',
+                'archive': 'app.shutil.make_archive',
+                'send': 'app.send_file',
+            }[failure]
+            if failure == 'download':
+                mock_linkrot.return_value.download_pdfs.side_effect = OSError('failed')
+                with pytest.raises(OSError):
+                    client.get('/downloadpdf')
+                mock_linkrot.return_value.download_pdfs.side_effect = None
+            else:
+                with patch(target, side_effect=OSError('failed')):
+                    with pytest.raises(OSError):
+                        client.get('/downloadpdf')
+            assert os.path.exists(pdf_path)
+            assert list(tmp_path.iterdir()) == []
+            response = client.get('/downloadpdf')
+            assert response.status_code == 200
+            response.get_data()
+            response.close()
+            assert not os.path.exists(pdf_path)
+            assert list(tmp_path.iterdir()) == []
+
+    @patch('app.linkrot.linkrot')
+    def test_interrupted_download_can_be_retried(self, mock_linkrot, client):
+        """Closing a partially consumed response preserves the upload."""
+        with client.session_transaction() as sess:
+            sess.update(file='test', upload_id='a' * 32,
+                        upload_timestamp=time.time(), type='file')
+        pdf_path = os.path.join(app.config['UPLOAD_FOLDER'], 'a' * 32 + '.pdf')
+        with open(pdf_path, 'wb') as pdf:
+            pdf.write(b'%PDF')
+        response = client.get('/downloadpdf')
+        response.close()
+        assert os.path.exists(pdf_path)
+        retry = client.get('/downloadpdf')
+        assert retry.status_code == 200
+        retry.get_data()
+        retry.close()
+        assert not os.path.exists(pdf_path)
+        assert mock_linkrot.call_count == 2
+
+    @patch('app.linkrot.linkrot')
+    def test_concurrent_downloads_ignore_stale_workspace(self, mock_linkrot, client):
+        """Independent responses do not collide with each other or old files."""
+        with client.session_transaction() as sess:
+            sess.update(file='test', upload_id='a' * 32,
+                        upload_timestamp=time.time(), type='file')
+        folder = app.config['UPLOAD_FOLDER']
+        pdf_path = os.path.join(folder, 'a' * 32 + '.pdf')
+        with open(pdf_path, 'wb') as pdf:
+            pdf.write(b'%PDF')
+        os.mkdir(os.path.join(folder, 'a' * 32))
+        with open(os.path.join(folder, 'a' * 32 + '.zip'), 'wb') as stale:
+            stale.write(b'stale')
+
+        first = client.get('/downloadpdf')
+        second = client.get('/downloadpdf')
+        assert first.status_code == second.status_code == 200
+        assert zipfile.is_zipfile(BytesIO(first.get_data()))
+        assert zipfile.is_zipfile(BytesIO(second.get_data()))
+        first.close()
+        second.close()
+        assert not os.path.exists(pdf_path)
+        assert mock_linkrot.call_count == 2
 
     def test_download_rejects_missing_upload_timestamp(self, client):
         """Reject download sessions without a signed upload timestamp."""
@@ -356,7 +434,7 @@ class TestDownloadPDF:
     @patch('app.os.mkdir')
     @patch('app.os.remove')
     @patch('app.shutil.rmtree')
-    @patch('app.send_from_directory')
+    @patch('app.send_file')
     def test_download_rejects_traversal_filename(
             self, mock_send, mock_rmtree, mock_remove, mock_mkdir,
             mock_archive, mock_linkrot, client):
