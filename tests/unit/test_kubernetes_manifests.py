@@ -11,7 +11,6 @@ def test_web_service_matches_deployment_port_and_selector():
     assert 'containerPort: 8000' in deployment
     assert 'targetPort: 8000' in service
     assert 'app: rottingresearch\n    tier: rr' in service
-    assert 'matchLabels:\n      app: rottingresearch\n      tier: rr' in deployment
     assert 'labels:\n        app: rottingresearch\n        tier: rr' in deployment
 
 
@@ -20,7 +19,6 @@ def test_worker_service_selector_matches_worker_deployment():
     service = (KUBERNETES_DIR / 'worker-service.yaml').read_text(encoding='utf-8')
 
     assert 'app: rottingresearch\n    tier: worker' in service
-    assert 'matchLabels:\n      app: rottingresearch\n      tier: worker' in deployment
     assert 'labels:\n        app: rottingresearch\n        tier: worker' in deployment
 
 

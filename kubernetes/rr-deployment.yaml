@@ -8,7 +8,6 @@ spec:
   selector:
     matchLabels:
       app: rottingresearch
-      tier: rr
   template:
     metadata:
       labels:
