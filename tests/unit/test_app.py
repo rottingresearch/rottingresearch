@@ -2,8 +2,10 @@ from unittest.mock import patch, Mock
 from io import BytesIO
 import os
 import time
+import pytest
 from flask import session
 import requests
+import app as app_module
 from app import app, allowed_file, validateCaptcha, pdfdata
 
 
@@ -128,6 +130,77 @@ class TestUploadPDF:
         assert response.status_code == 200
         mock_captcha.assert_called_once()
         mock_pdfdata.assert_called_once()
+
+    @patch('app.validateCaptcha', return_value=True)
+    @patch('app.pdfdata', return_value=({}, [], [], [], [], 'task'))
+    def test_upload_traversal_filename_uses_generated_path(
+            self, mock_pdfdata, mock_captcha, client):
+        response = client.post('/', data={
+            'file': (BytesIO(b'pdf'), '../../../etc/passwd.pdf')})
+
+        assert response.status_code == 200
+        path = mock_pdfdata.call_args.args[0]
+        assert os.path.dirname(path) == app.config['UPLOAD_FOLDER']
+        with open(path, 'rb') as uploaded:
+            assert uploaded.read() == b'pdf'
+
+    @pytest.mark.parametrize('folder_kind', ['parent', 'prefix', 'symlink'])
+    @patch('app.validateCaptcha', return_value=True)
+    @patch('app.pdfdata')
+    def test_upload_rejects_folder_outside_allowed_root(
+            self, mock_pdfdata, mock_captcha, client, monkeypatch, tmp_path,
+            folder_kind):
+        root = tmp_path / 'allowed'
+        root.mkdir()
+        sibling = tmp_path / 'allowed-other'
+        sibling.mkdir()
+        link = root / 'escape'
+        link.symlink_to(sibling, target_is_directory=True)
+        folder = {'parent': tmp_path, 'prefix': sibling, 'symlink': link}[
+            folder_kind]
+        with monkeypatch.context() as config:
+            config.setattr(app_module, 'UPLOAD_ALLOWED_ROOTS', (str(root),))
+            config.setitem(app.config, 'UPLOAD_FOLDER', str(folder))
+            response = client.post(
+                '/', data={'file': (BytesIO(b'pdf'), 'test.pdf')})
+
+        assert response.status_code == 400
+        assert list(sibling.iterdir()) == []
+        mock_pdfdata.assert_not_called()
+
+    @patch('app.validateCaptcha', return_value=True)
+    @patch('app.pdfdata')
+    def test_upload_rejects_existing_symlink(
+            self, mock_pdfdata, mock_captcha, client, monkeypatch, tmp_path):
+        target = tmp_path / 'target.pdf'
+        target.write_bytes(b'original')
+        upload_id = 'a' * 32
+        os.symlink(target, os.path.join(app.config['UPLOAD_FOLDER'],
+                                       upload_id + '.pdf'))
+        monkeypatch.setattr(app_module.uuid, 'uuid4', lambda: Mock(hex=upload_id))
+
+        response = client.post('/', data={'file': (BytesIO(b'pdf'), 'test.pdf')})
+
+        assert response.status_code == 400
+        assert target.read_bytes() == b'original'
+        mock_pdfdata.assert_not_called()
+
+    @patch('app.validateCaptcha', return_value=True)
+    @patch('app.pdfdata')
+    def test_upload_does_not_overwrite_existing_file(
+            self, mock_pdfdata, mock_captcha, client, monkeypatch):
+        upload_id = 'a' * 32
+        path = os.path.join(app.config['UPLOAD_FOLDER'], upload_id + '.pdf')
+        with open(path, 'wb') as existing:
+            existing.write(b'original')
+        monkeypatch.setattr(app_module.uuid, 'uuid4', lambda: Mock(hex=upload_id))
+
+        response = client.post('/', data={'file': (BytesIO(b'pdf'), 'test.pdf')})
+
+        assert response.status_code == 400
+        with open(path, 'rb') as existing:
+            assert existing.read() == b'original'
+        mock_pdfdata.assert_not_called()
 
     @patch('app.validateCaptcha')
     def test_upload_invalid_captcha(self, mock_captcha, client,
@@ -292,6 +365,23 @@ class TestTaskResult:
 
 class TestDownloadPDF:
     """Test PDF download functionality."""
+
+    def test_download_rejects_folder_outside_allowed_root(
+            self, client, monkeypatch, tmp_path):
+        root = tmp_path / 'allowed'
+        root.mkdir()
+        with client.session_transaction() as sess:
+            sess['file'] = 'test'
+            sess['upload_id'] = 'a' * 32
+            sess['upload_timestamp'] = time.time()
+            sess['type'] = 'file'
+
+        with monkeypatch.context() as config:
+            config.setattr(app_module, 'UPLOAD_ALLOWED_ROOTS', (str(root),))
+            config.setitem(app.config, 'UPLOAD_FOLDER', str(tmp_path))
+            response = client.get('/downloadpdf')
+
+        assert response.status_code == 400
 
     @patch('app.linkrot.linkrot')
     @patch('app.shutil.make_archive')

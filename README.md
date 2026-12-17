@@ -60,7 +60,8 @@ and setup the environment variables
 - Clone Repository: `git clone https://github.com/rottingresearch/rottingresearch`   
 - Change directory to `rottingresearch` - `cd rottingresearch`  
 - Install Python Packages: `pip3 install -r requirements.txt`  
-- Edit `app.py` and set `app.config['UPLOAD_FOLDER']` to a valid temporary folder.  
+- Edit `app.py` and set `app.config['UPLOAD_FOLDER']` to a valid temporary folder.
+  Add its trusted parent directory to `UPLOAD_ALLOWED_ROOTS` in `app.py`.
 - Set `APP_SECRET_KEY` environment variable - `setx APP_SECRET_KEY "random"`  
 - Set `ENV` running environment variable `setx ENV "DEV"` 
 - Run valkey `valkey-server`  
@@ -68,6 +69,11 @@ and setup the environment variables
 - Run app `python3 app.py`  
 - Run Celery worker `celery -A app:celery_app worker -B`  
 - Open [127.0.0.1:8080](http://127.0.0.1:8080) on your browser.  
+
+Upload folders must resolve within `/tmp` or `/tmp_dir` by default, including
+when configured with `TMP_CUSTOM_DIR`. For other locations, explicitly add a
+trusted parent directory to `UPLOAD_ALLOWED_ROOTS` in `app.py`. The web app
+and Celery worker must have access to the same upload folder.
 
 ## Usage Analytics  
 
