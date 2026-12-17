@@ -8,6 +8,7 @@ import linkrot
 from werkzeug.utils import secure_filename
 from flask import (Flask, render_template, request, session,
                    send_from_directory, after_this_request, abort)
+from flask_wtf.csrf import CSRFProtect
 from linkrot.downloader import sanitize_url, get_status_code
 from celery_init import celery_init_app
 from tasks import pdfdata_task
@@ -21,6 +22,7 @@ import requests
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = utilites.get_tmp_folder()  # '/tmp/'
 app.secret_key = os.environ.get('APP_SECRET_KEY')
+csrf = CSRFProtect(app)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 broker = os.environ['REDIS_URL']  # "redis://localhost"
@@ -46,10 +48,14 @@ MAX_THREADS_DEFAULT = 30
 
 @app.after_request
 def add_security_headers(response):
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Content-Security-Policy'] = (
         "default-src 'self'; "
-        "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; "
+        "base-uri 'self'; "
         "form-action 'self'; "
+        "frame-ancestors 'none'; "
+        "object-src 'none'; "
         "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com "
         "https://www.google.com https://www.gstatic.com "
         "https://cdnjs.cloudflare.com https://ajax.googleapis.com; "
@@ -63,12 +69,16 @@ def add_security_headers(response):
         "connect-src 'self' https://www.google.com "
         "https://www.google-analytics.com https://*.google-analytics.com "
         "https://*.analytics.google.com https://www.googletagmanager.com; "
-        "frame-src https://www.google.com https://recaptcha.google.com"
+        "frame-src https://www.google.com/recaptcha/ "
+        "https://recaptcha.google.com/recaptcha/ "
+        "https://www.google.com https://recaptcha.google.com"
     )
-    response.headers['X-Frame-Options'] = 'DENY'
-    response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
     response.headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=()'
+    if app.config['ENV'] == 'PROD':
+        response.headers['Strict-Transport-Security'] = (
+            'max-age=31536000; includeSubDomains'
+        )
     return response
 
 
@@ -231,12 +241,13 @@ def upload_pdf():
             upload_id = uuid.uuid4().hex
             path = os.path.join(
                 app.config['UPLOAD_FOLDER'], upload_id + '.pdf')
+            file.save(path)
+            metadata, pdfs, urls, arxiv, doi, task_id = pdfdata(path)
+            session.clear()
             session['file'] = os.path.splitext(filename)[0]
             session['upload_id'] = upload_id
             session['upload_timestamp'] = time.time()
             session['type'] = 'file'
-            file.save(path)
-            metadata, pdfs, urls, arxiv, doi, task_id = pdfdata(path)
             return render_template('analysis.html',
                                    meta_titles=list(metadata.keys()),
                                    meta_values=list(metadata.values()),

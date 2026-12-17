@@ -34,6 +34,24 @@ class TestAllowedFile:
 class TestRoutes:
     """Test Flask route handlers."""
 
+    def test_security_headers(self, client):
+        response = client.get('/about')
+
+        assert response.headers['X-Frame-Options'] == 'DENY'
+        assert response.headers['X-Content-Type-Options'] == 'nosniff'
+        assert "default-src 'self'" in response.headers[
+            'Content-Security-Policy']
+        assert response.headers.get('Strict-Transport-Security') is None
+
+    def test_hsts_enabled_in_production(self, client, monkeypatch):
+        monkeypatch.setitem(app.config, 'ENV', 'PROD')
+
+        response = client.get('/about')
+
+        assert response.headers['Strict-Transport-Security'] == (
+            'max-age=31536000; includeSubDomains'
+        )
+
     def test_upload_form_get(self, client):
         """Test GET request to upload form."""
         response = client.get('/')
@@ -165,6 +183,54 @@ class TestUploadPDF:
         assert response.status_code == 200
         mock_captcha.assert_called_once()
         mock_pdfdata.assert_called_once()
+
+    @patch('app.linkrot.linkrot')
+    @patch('app.validateCaptcha', return_value=True)
+    @patch('app.pdfdata', return_value=({}, [], [], [], [], 'task_id_123'))
+    def test_upload_replaces_inherited_session(self, mock_pdfdata,
+                                               mock_captcha, mock_linkrot,
+                                               client):
+        with client.session_transaction() as sess:
+            sess['inherited'] = 'old value'
+        old_cookie = client.get_cookie('session').value
+
+        response = client.post('/', data={
+            'file': (BytesIO(b'%PDF'), 'test.pdf'),
+        })
+        assert response.status_code == 200
+        first_cookie = client.get_cookie('session').value
+        assert first_cookie != old_cookie
+        with client.session_transaction() as sess:
+            assert set(sess) == {'file', 'upload_id', 'upload_timestamp', 'type'}
+            first_upload_id = sess['upload_id']
+
+        replay_client = app.test_client()
+        replay_client.set_cookie('session', old_cookie)
+        assert replay_client.get('/downloadpdf').status_code == 400
+        response = replay_client.post('/', data={
+            'file': (BytesIO(b'%PDF'), 'test.pdf'),
+        })
+        assert response.status_code == 200
+        assert replay_client.get_cookie('session').value != first_cookie
+        with replay_client.session_transaction() as sess:
+            assert sess['upload_id'] != first_upload_id
+
+        assert client.get('/downloadpdf').status_code == 200
+        mock_linkrot.assert_called_once()
+
+    @patch('app.validateCaptcha', return_value=False)
+    def test_rejected_upload_preserves_session(self, mock_captcha, client):
+        with client.session_transaction() as sess:
+            sess['existing'] = 'value'
+        old_cookie = client.get_cookie('session').value
+
+        response = client.post('/', data={
+            'file': (BytesIO(b'%PDF'), 'test.pdf'),
+        })
+        assert response.status_code == 200
+        assert client.get_cookie('session').value == old_cookie
+        with client.session_transaction() as sess:
+            assert sess['existing'] == 'value'
 
     @patch('app.validateCaptcha')
     def test_upload_invalid_captcha(self, mock_captcha, client,
