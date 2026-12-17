@@ -1,13 +1,14 @@
 import math
 import os
 import shutil
+import tempfile
 import time
 import uuid
 from datetime import timedelta
 import linkrot
 from werkzeug.utils import secure_filename
 from flask import (Flask, render_template, request, session,
-                   send_from_directory, after_this_request, abort)
+                   send_from_directory, send_file, abort)
 from linkrot.downloader import sanitize_url, get_status_code
 from celery_init import celery_init_app
 from tasks import pdfdata_task
@@ -261,28 +262,44 @@ def downloadpdf():
             or not os.path.isfile(pdf_path)):
         abort(400)
 
-    archive_name = upload_id
-    archive_path = os.path.join(upload_folder, archive_name)
-    download_folder_path = archive_path
-    archive_zip_path = archive_path + '.zip'
-    if any(os.path.commonpath((upload_folder, os.path.realpath(path)))
-           != upload_folder
-           for path in (archive_path, archive_zip_path)):
-        abort(400)
+    archive_file = tempfile.TemporaryFile()
+    try:
+        with tempfile.TemporaryDirectory() as work_dir:
+            download_folder = os.path.join(work_dir, 'downloads')
+            os.mkdir(download_folder)
+            linkrot.linkrot(pdf_path).download_pdfs(download_folder)
+            archive_path = shutil.make_archive(
+                os.path.join(work_dir, 'archive'), 'zip', download_folder)
+            with open(archive_path, 'rb') as archive:
+                shutil.copyfileobj(archive, archive_file)
+        archive_size = archive_file.tell()
+        archive_file.seek(0)
+        response = send_file(
+            archive_file, mimetype='application/zip', as_attachment=True,
+            download_name=download_name + '.zip')
+        response.content_length = archive_size
+    except BaseException:
+        archive_file.close()
+        raise
 
-    @after_this_request
-    def remove_file(response):
-        os.remove(archive_zip_path)
-        return response
+    iterable = response.response
 
-    os.mkdir(download_folder_path)
-    linkrot.linkrot(pdf_path).download_pdfs(download_folder_path)
-    shutil.make_archive(archive_path, 'zip', download_folder_path)
-    os.remove(pdf_path)
-    shutil.rmtree(download_folder_path)
-    return send_from_directory(
-        upload_folder, archive_name + '.zip', as_attachment=True,
-        download_name=download_name + '.zip')
+    def stream_archive():
+        try:
+            yield from iterable
+            try:
+                os.remove(pdf_path)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                app.logger.exception('Failed to remove downloaded upload')
+        finally:
+            iterable.close()
+
+    response.response = stream_archive()
+    response.direct_passthrough = False
+    response.call_on_close(archive_file.close)
+    return response
 
 
 @app.route('/check')
