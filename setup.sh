@@ -36,15 +36,7 @@ else
 fi
 
 # Setting environment variables
-RANDOM_KEY=""
-if command -v openssl &> /dev/null;
-then 
-    RANDOM_KEY=$(openssl rand -base64 12 | tr -dc A-Za-z0-9 | head -c 16);
-else
-    RANDOM_KEY="%R4nD0M_K3y&";
-fi
-
-export APP_SECRET_KEY=$RANDOM_KEY;
+export APP_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')";
 export ENV="DEV";
 export REDIS_URL="redis://localhost:6379";
 

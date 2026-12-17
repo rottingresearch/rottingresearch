@@ -22,7 +22,10 @@ spec:
         - name: FLASK_APP
           value: app
         - name: APP_SECRET_KEY
-          value: change_me
+          valueFrom:
+            secretKeyRef:
+              name: rottingresearch-secrets
+              key: app-secret-key
         - name: TMP_CUSTOM_DIR
           value: /tmp_dir/
         - name: REDIS_URL

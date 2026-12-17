@@ -16,7 +16,7 @@ services:
       - "8000:8000"
     environment:
       - FLASK_APP=app
-      - APP_SECRET_KEY=change_me
+      - "APP_SECRET_KEY=${APP_SECRET_KEY:?Set APP_SECRET_KEY in the environment}"
       - ENV=DEV
       - TMP_CUSTOM_DIR=/tmp_dir/
       - REDIS_URL=redis://redis:6379
