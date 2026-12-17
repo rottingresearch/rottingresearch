@@ -33,6 +33,24 @@ class TestAllowedFile:
 class TestRoutes:
     """Test Flask route handlers."""
 
+    def test_security_headers(self, client):
+        response = client.get('/about')
+
+        assert response.headers['X-Frame-Options'] == 'DENY'
+        assert response.headers['X-Content-Type-Options'] == 'nosniff'
+        assert "default-src 'self'" in response.headers[
+            'Content-Security-Policy']
+        assert response.headers.get('Strict-Transport-Security') is None
+
+    def test_hsts_enabled_in_production(self, client, monkeypatch):
+        monkeypatch.setitem(app.config, 'ENV', 'PROD')
+
+        response = client.get('/about')
+
+        assert response.headers['Strict-Transport-Security'] == (
+            'max-age=31536000; includeSubDomains'
+        )
+
     def test_upload_form_get(self, client):
         """Test GET request to upload form."""
         response = client.get('/')
