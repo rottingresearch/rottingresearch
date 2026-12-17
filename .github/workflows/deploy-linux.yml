@@ -15,16 +15,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Setup Node.js environment
-      uses: actions/setup-node@v3.4.1
+      uses: actions/setup-node@2fddd8803e2f5c9604345a0b591c3020ee971a93 # v3.4.1
     - name: Install dependencies
       run: |
         npm install -g nativefier
     - name: Checkout
-      uses: actions/checkout@v2.4.2
+      uses: actions/checkout@7884fcad6b5d53d10323aee724dc68d8b9096a2e # v2.4.2
     - name: Build with Nativefier
       run: |
         nativefier https://rottingresearch.org --name Rotting Research -r build.zip *-linux-x64
-    - uses: actions/upload-artifact@v2
+    - uses: actions/upload-artifact@82c141cc518b40d92cc801eee768e7aafc9c2fa2 # v2
       with:
         name: build.zip
         path: build.zip

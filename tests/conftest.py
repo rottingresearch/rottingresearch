@@ -17,7 +17,7 @@ def client():
     app.config['CAPTCHA_DISPLAY'] = 'none'
     app.config['CAPTCHA_KEY_ID'] = 'test-key'
     app.config['CAPTCHA_SECRET_KEY'] = 'test-secret'
-    
+
     # Mock environment variables
     with patch.dict(os.environ, {
         'REDIS_URL': 'redis://localhost:6379/0',
@@ -29,7 +29,7 @@ def client():
         with app.test_client() as client:
             with app.app_context():
                 yield client
-    
+
     # Cleanup
     if os.path.exists(app.config['UPLOAD_FOLDER']):
         shutil.rmtree(app.config['UPLOAD_FOLDER'])
@@ -63,7 +63,7 @@ def sample_pdf_file():
     """Create a sample PDF file for testing."""
     folder = tempfile.mkdtemp()
     pdf_path = os.path.join(folder, 'test.pdf')
-    
+
     # Create a minimal PDF content
     pdf_content = b"""%PDF-1.4
 1 0 obj
@@ -91,7 +91,7 @@ xref
 0000000000 65535 f
 0000000009 00000 n
 0000000058 00000 n
-0000000115 00000 n 
+0000000115 00000 n\x20
 trailer
 <<
 /Size 4
@@ -100,12 +100,12 @@ trailer
 startxref
 174
 %%EOF"""
-    
+
     with open(pdf_path, 'wb') as f:
         f.write(pdf_content)
-    
+
     yield pdf_path
-    
+
     if os.path.exists(folder):
         shutil.rmtree(folder)
 
@@ -120,7 +120,7 @@ def mock_linkrot():
         'CreationDate': "D:20240101120000+00'00'"
     }
     mock_linkrot_instance.get_references.return_value = []
-    
+
     with patch('linkrot.linkrot', return_value=mock_linkrot_instance) as mock:
         yield mock, mock_linkrot_instance
 

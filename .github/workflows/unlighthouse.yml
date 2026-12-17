@@ -10,7 +10,7 @@ jobs:
   unlighthouse:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@0717577d45739eb3c851188b29f50ed6c0b2194e # v2
         with:
           fetch-depth: 0
 
@@ -21,7 +21,7 @@ jobs:
         run: unlighthouse-ci --site https://rottingresearch.org --budget 75 --build-static
 
       - name: Deploy report to Netlify
-        uses: nwtgck/actions-netlify@v1.2
+        uses: nwtgck/actions-netlify@ac1cb16858bada08a9c71a81240a85cfc3f72913 # v1.2
         with:
           publish-dir: './.unlighthouse'
           production-branch: main
