@@ -22,10 +22,18 @@ function construct_block(url, status) {
     class: "pdf-link",
     target: "_blank",
     rel: "noopener noreferrer",
-    href: url,
   })
     .text(url)
     .appendTo(div3);
+
+  try {
+    var parsed_url = new URL(url);
+    if (parsed_url.protocol === "http:" || parsed_url.protocol === "https:") {
+      link_a.attr("href", parsed_url.href);
+    }
+  } catch (error) {
+    // Invalid references remain visible without a link.
+  }
 
   return res;
 }
