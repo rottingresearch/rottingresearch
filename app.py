@@ -205,12 +205,13 @@ def upload_pdf():
             upload_id = uuid.uuid4().hex
             path = os.path.join(
                 app.config['UPLOAD_FOLDER'], upload_id + '.pdf')
+            file.save(path)
+            metadata, pdfs, urls, arxiv, doi, task_id = pdfdata(path)
+            session.clear()
             session['file'] = os.path.splitext(filename)[0]
             session['upload_id'] = upload_id
             session['upload_timestamp'] = time.time()
             session['type'] = 'file'
-            file.save(path)
-            metadata, pdfs, urls, arxiv, doi, task_id = pdfdata(path)
             return render_template('analysis.html',
                                    meta_titles=list(metadata.keys()),
                                    meta_values=list(metadata.values()),
