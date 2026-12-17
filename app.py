@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import shutil
@@ -8,8 +9,9 @@ import linkrot
 from werkzeug.utils import secure_filename
 from flask import (Flask, render_template, request, session,
                    send_from_directory, after_this_request, abort)
+from linkrot.downloader import sanitize_url
+from safe_status import download_pdf_references, get_status_code
 from flask_wtf.csrf import CSRFProtect
-from linkrot.downloader import sanitize_url, get_status_code
 from celery_init import celery_init_app
 from tasks import pdfdata_task, TASK_TIME_LIMIT_SECONDS
 from celery.result import AsyncResult
@@ -309,7 +311,15 @@ def downloadpdf():
         return response
 
     os.mkdir(download_folder_path)
-    linkrot.linkrot(pdf_path).download_pdfs(download_folder_path)
+    pdf = linkrot.linkrot(pdf_path)
+    references = pdf.get_references('pdf')
+    shutil.copyfile(pdf_path, os.path.join(download_folder_path, pdf.fn))
+    with open(os.path.join(
+            download_folder_path, pdf.fn + '.infos.json'), 'w') as info_file:
+        json.dump(pdf.summary, info_file, indent=2)
+    download_pdf_references(
+        (reference.ref for reference in references),
+        os.path.join(download_folder_path, pdf.fn + '-referenced-pdfs'))
     shutil.make_archive(archive_path, 'zip', download_folder_path)
     os.remove(pdf_path)
     shutil.rmtree(download_folder_path)
@@ -324,7 +334,10 @@ def check():
     if not url:
         return 'Missing required query parameter: url', 400
     url = sanitize_url(url)
-    status = get_status_code(url)
+    try:
+        status = get_status_code(url)
+    except (OSError, ValueError):
+        return 'Invalid or unreachable URL', 400
     return str(status)
 
 
