@@ -6,6 +6,6 @@ certifi==2026.11.20
 idna==3.22
 gunicorn==27.0.1
 linkrot==5.3.1
-redis==8.2.0
+redis==8.2.1
 celery==5.7.0
 google-cloud-recaptcha-enterprise==1.33.0
