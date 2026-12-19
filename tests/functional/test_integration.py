@@ -74,9 +74,7 @@ class TestApplicationIntegration:
             assert sess['type'] == 'file'
 
         # Step 2: Check URL status using mocked app-level helpers.
-        with patch('app.sanitize_url') as mock_san, \
-                patch('app.get_status_code') as mock_stat:
-            mock_san.return_value = 'https://example.com'
+        with patch('app.get_status_code') as mock_stat:
             mock_stat.return_value = 200
             check_response = client.get('/check?url=example.com')
             assert check_response.status_code == 200
@@ -235,10 +233,8 @@ class TestApplicationIntegration:
         assert mock_remove.call_count == 2
         mock_rmtree.assert_called_once()
 
-    @patch('app.sanitize_url')
     @patch('app.get_status_code')
-    def test_url_checking_integration(self, mock_status, mock_sanitize,
-                                      client):
+    def test_url_checking_integration(self, mock_status, client):
         """Test URL checking integration with various scenarios."""
         test_cases = [
             ('example.com', 'https://example.com', 200),
@@ -248,12 +244,10 @@ class TestApplicationIntegration:
         ]
 
         for input_url, sanitized_url, expected_status in test_cases:
-            mock_sanitize.return_value = sanitized_url
             mock_status.return_value = expected_status
 
             response = client.get(f'/check?url={input_url}')
             assert response.status_code == 200
             assert response.data == str(expected_status).encode()
 
-            mock_sanitize.assert_called_with(input_url)
             mock_status.assert_called_with(sanitized_url)

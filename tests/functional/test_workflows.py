@@ -2,7 +2,6 @@ from unittest.mock import patch, Mock
 from io import BytesIO
 import os
 import time
-import pytest
 
 
 class TestFileUploadWorkflow:
@@ -50,32 +49,25 @@ class TestFileUploadWorkflow:
 class TestURLChecking:
     """Test URL checking functionality."""
 
-    @patch('app.sanitize_url')
     @patch('app.get_status_code')
-    def test_url_check_workflow(self, mock_status, mock_sanitize, client):
+    def test_url_check_workflow(self, mock_status, client):
         """Test URL checking workflow."""
-        mock_sanitize.return_value = 'https://example.com'
         mock_status.return_value = 200
 
         response = client.get('/check?url=example.com')
 
         assert response.status_code == 200
         assert response.data == b'200'
-        mock_sanitize.assert_called_once_with('example.com')
         mock_status.assert_called_once_with('https://example.com')
 
-    @patch('app.sanitize_url')
     @patch('app.get_status_code')
-    def test_url_check_error_workflow(self, mock_status, mock_sanitize,
-                                      client):
+    def test_url_check_error_workflow(self, mock_status, client):
         """Test URL checking with error."""
-        mock_sanitize.return_value = 'https://invalid.com'
         mock_status.side_effect = Exception('Network error')
 
-        # Flask re-raises exceptions in TESTING=True mode instead of returning
-        # a 500 response. Verify the exception propagates from the view.
-        with pytest.raises(Exception, match='Network error'):
-            client.get('/check?url=invalid.com')
+        response = client.get('/check?url=invalid.com')
+        assert response.status_code == 200
+        assert response.data == b'0'
 
 
 class TestTaskResultWorkflow:
