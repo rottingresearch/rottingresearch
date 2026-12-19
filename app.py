@@ -60,12 +60,20 @@ def add_security_headers(response):
         "https://cdnjs.cloudflare.com https://ajax.googleapis.com; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com "
         "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
-        "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; "
-        "img-src 'self' data: https://opencollective.com; "
+        "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net "
+        "https://cdnjs.cloudflare.com; "
+        "img-src 'self' data: blob: https://opencollective.com "
+        "https://www.google.com https://www.gstatic.com "
+        "https://www.google-analytics.com https://www.googletagmanager.com; "
+        "connect-src 'self' https://www.google.com "
+        "https://www.google-analytics.com https://*.google-analytics.com "
+        "https://*.analytics.google.com https://www.googletagmanager.com; "
         "frame-src https://www.google.com/recaptcha/ "
-        "https://recaptcha.google.com/recaptcha/; "
-        "connect-src 'self' https://www.google-analytics.com "
-        "https://www.google.com https://www.gstatic.com"
+        "https://recaptcha.google.com/recaptcha/"
+    )
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    response.headers['Permissions-Policy'] = (
+        'camera=(), microphone=(), geolocation=()'
     )
     if app.config['ENV'] == 'PROD':
         response.headers['Strict-Transport-Security'] = (
