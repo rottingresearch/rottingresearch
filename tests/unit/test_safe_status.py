@@ -114,3 +114,65 @@ def test_redirect_limit():
         with pytest.raises(ValueError, match="Too many redirects"):
             get_status_code("http://example.com/")
         assert connection.return_value.request.call_count == 6
+
+
+@pytest.mark.parametrize("url", [
+    "http://127.0.0.1/",
+    "http://10.0.0.1/",
+    "http://169.254.169.254/",
+    "http://[::1]/",
+    "http://[::ffff:127.0.0.1]/",
+    "file:///etc/passwd",
+    "ftp://example.com/",
+    "http://user@example.com/",
+    "http://example.com:6379/",
+])
+def test_check_route_rejects_unsafe_urls(client, url):
+    with patch("safe_status.socket.socket") as make_socket:
+        response = client.get("/check", query_string={"url": url})
+        assert response.status_code == 200
+        assert response.data == b"0"
+        make_socket.assert_not_called()
+
+
+def test_check_route_rejects_mixed_dns_answers(client):
+    with patch("safe_status.socket.getaddrinfo", return_value=[
+        address("93.184.216.34"), address("10.0.0.1")
+    ]), patch("safe_status.socket.socket") as make_socket:
+        response = client.get("/check", query_string={"url": "example.com"})
+        assert response.data == b"0"
+        make_socket.assert_not_called()
+
+
+def test_check_route_blocks_private_redirect(client):
+    redirect = Mock(status=302)
+    redirect.getheader.return_value = "http://169.254.169.254/latest"
+    with patch("safe_status.socket.getaddrinfo", side_effect=[
+        [address("93.184.216.34")], [address("169.254.169.254")]
+    ]), patch("safe_status.socket.socket") as make_socket, \
+            patch("safe_status.http.client.HTTPConnection") as connection:
+        connection.return_value.getresponse.return_value = redirect
+        response = client.get(
+            "/check", query_string={"url": "http://example.com/"})
+        assert response.data == b"0"
+        make_socket.assert_called_once()
+
+
+def test_check_route_returns_public_status(client):
+    upstream = Mock(status=404)
+    upstream.getheader.return_value = None
+    with patch("safe_status.socket.getaddrinfo",
+               return_value=[address("93.184.216.34", 443)]) as resolve, \
+            patch("safe_status.socket.socket") as make_socket, \
+            patch("safe_status.ssl.create_default_context"), \
+            patch("safe_status.http.client.HTTPConnection") as connection:
+        connection.return_value.getresponse.return_value = upstream
+        response = client.get(
+            "/check", query_string={"url": "example.com/path"})
+        assert response.status_code == 200
+        assert response.data == b"404"
+        resolve.assert_called_once_with(
+            "example.com", 443, type=socket.SOCK_STREAM)
+        make_socket.return_value.connect.assert_called_once_with(
+            ("93.184.216.34", 443))
+        connection.return_value.request.assert_called_once_with("HEAD", "/path")
