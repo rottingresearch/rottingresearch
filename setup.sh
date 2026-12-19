@@ -41,7 +41,8 @@ if command -v openssl &> /dev/null;
 then 
     RANDOM_KEY=$(openssl rand -base64 12 | tr -dc A-Za-z0-9 | head -c 16);
 else
-    RANDOM_KEY="%R4nD0M_K3y&";
+    echo "openssl is not installed. Please install openssl and try again.";
+    exit 1;
 fi
 
 export APP_SECRET_KEY=$RANDOM_KEY;

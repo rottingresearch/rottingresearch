@@ -22,8 +22,13 @@ spec:
         env:
         - name: FLASK_APP
           value: app
+        # APP_SECRET_KEY must come from a generated secret
+        # (create it before applying, e.g. with openssl rand -hex 32)
         - name: APP_SECRET_KEY
-          value: change_me
+          valueFrom:
+            secretKeyRef:
+              name: rottingresearch-secrets
+              key: APP_SECRET_KEY
         - name: TMP_CUSTOM_DIR
           value: /tmp_dir/
         - name: REDIS_URL

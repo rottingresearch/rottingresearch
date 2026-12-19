@@ -33,7 +33,7 @@ captcha response, uploads are rejected; `ENV=DEV` does not bypass verification.
 
 ## Docker Instructions  
 ### Local Development    
-- Set the `APP_SECRET_KEY="RANDOM_SECRET_KEY"`  
+- Export `APP_SECRET_KEY` with a generated value (e.g. `openssl rand -hex 32`). Compose requires it before starting.  
 - Export `CAPTCHA_KEY_ID` and `CAPTCHA_SECRET_KEY` in your shell (or set them in
   a local `.env` file). Compose requires both values before starting.
 - Run the docker container using `docker-compose up --build`. You can use the

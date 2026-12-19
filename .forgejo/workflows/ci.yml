@@ -37,8 +37,8 @@ jobs:
       - name: Unit tests
         run: |
           cd src
-          REDIS_URL=redis://localhost:6379 APP_SECRET_KEY=dummy ENV=DEV venv/bin/python -m pytest tests/unit -q
+          REDIS_URL=redis://localhost:6379 APP_SECRET_KEY=$(openssl rand -hex 32) ENV=DEV venv/bin/python -m pytest tests/unit -q
       - name: App import smoke
         run: |
           cd src
-          REDIS_URL=redis://localhost:6379 APP_SECRET_KEY=dummy ENV=DEV venv/bin/python -c "import app; print('app-import-OK routes:', len(list(app.app.url_map.iter_rules())))"
+          REDIS_URL=redis://localhost:6379 APP_SECRET_KEY=$(openssl rand -hex 32) ENV=DEV venv/bin/python -c "import app; print('app-import-OK routes:', len(list(app.app.url_map.iter_rules())))"

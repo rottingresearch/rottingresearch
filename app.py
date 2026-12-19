@@ -22,6 +22,14 @@ import requests
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = utilites.get_tmp_folder()  # '/tmp/'
 app.secret_key = os.environ.get('APP_SECRET_KEY')
+_shipped_placeholders = (
+    'change_me', '%R4nD0M_K3y&', 'dummy',
+)
+if app.secret_key in _shipped_placeholders:
+    raise SystemExit(
+        'Refusing to start: APP_SECRET_KEY is a shipped placeholder;'
+        ' set a generated per-install secret'
+    )
 csrf = CSRFProtect(app)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
