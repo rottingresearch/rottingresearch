@@ -175,4 +175,5 @@ def test_check_route_returns_public_status(client):
             "example.com", 443, type=socket.SOCK_STREAM)
         make_socket.return_value.connect.assert_called_once_with(
             ("93.184.216.34", 443))
-        connection.return_value.request.assert_called_once_with("HEAD", "/path")
+        connection.return_value.request.assert_called_once_with(
+            "HEAD", "/path")
