@@ -67,14 +67,14 @@ pytest tests/ --cov=app --cov=tasks --cov=utilites --cov=celery_init --cov-repor
 
 The test suite aims for comprehensive coverage of:
 
-- ✅ **Route Handlers**: All Flask routes (`/`, `/about`, `/check`, etc.)
+- ✅ **Route Handlers**: Flask routes (`/`, `/about`, etc.)
 - ✅ **File Upload**: PDF validation, captcha verification, error handling
 - ✅ **PDF Processing**: Metadata extraction, reference parsing, link checking
 - ✅ **Task Management**: Celery task execution and result handling
 - ✅ **Download Functionality**: PDF compilation and file serving
 - ✅ **Error Handling**: 404 pages, invalid inputs, network errors
 - ✅ **Session Management**: User session persistence across requests
-- ✅ **URL Validation**: Link checking and status code reporting
+- ✅ **URL Validation**: Background link checking and status code reporting
 
 ## Test Fixtures
 
