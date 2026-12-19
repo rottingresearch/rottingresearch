@@ -70,11 +70,12 @@ def add_security_headers(response):
         "https://www.google-analytics.com https://*.google-analytics.com "
         "https://*.analytics.google.com https://www.googletagmanager.com; "
         "frame-src https://www.google.com/recaptcha/ "
-        "https://recaptcha.google.com/recaptcha/ "
-        "https://www.google.com https://recaptcha.google.com"
+        "https://recaptcha.google.com/recaptcha/"
     )
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-    response.headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=()'
+    response.headers['Permissions-Policy'] = (
+        'camera=(), microphone=(), geolocation=()'
+    )
     if app.config['ENV'] == 'PROD':
         response.headers['Strict-Transport-Security'] = (
             'max-age=31536000; includeSubDomains'
