@@ -45,7 +45,6 @@ else
 fi
 
 export APP_SECRET_KEY=$RANDOM_KEY;
-export ENV="DEV";
 export REDIS_URL="redis://localhost:6379";
 
 

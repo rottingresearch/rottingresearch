@@ -84,6 +84,7 @@
                 {% endif %}
 
                 <form method="post" action="/" enctype="multipart/form-data" align="center" class="rr-form" onsubmit="setLoading()">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <h2>Upload or provide a link to your pdf.</h2>
                     <dl>
                         <p>
