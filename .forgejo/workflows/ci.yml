@@ -24,15 +24,16 @@ jobs:
           EOF
           chmod 700 "$askpass"
           GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 git clone --depth 1 "http://10.50.0.6:3000/marshalmiller/rottingresearch.git" .
-      - name: Build venv (pin-workaround set)
+      - name: Build venv (requirements.txt)
         run: |
           set -e
           cd src
           python3 -m venv venv
           PY=venv/bin/pip
           $PY install -q --upgrade pip
-          $PY install -q "pymupdf==1.25.5" "chardet==5.2.0" "lxml==6.1.3" "requests==2.34.2" "Flask==3.1.3" "Werkzeug==3.1.9" "gunicorn==26.2.0" "redis==8.1.0" "celery==5.6.3" "google-cloud-recaptcha-enterprise==1.33.0"
-          $PY install -q --no-deps "linkrot==5.3.1"
+          # Upstream pins resolve again (linkrot>=5.3 dropped the pymupdf hard
+          # pin) — requirements.txt is the single source of truth now.
+          $PY install -q -r requirements.txt
           $PY install -q pytest pytest-flask pytest-cov pytest-mock
       - name: Unit tests
         run: |

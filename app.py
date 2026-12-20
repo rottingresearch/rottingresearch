@@ -44,6 +44,7 @@ app.config['CELERY'] = dict(
 )
 app.config['CAPTCHA_KEY_ID'] = os.environ.get('CAPTCHA_KEY_ID')
 app.config['CAPTCHA_SECRET_KEY'] = os.environ.get('CAPTCHA_SECRET_KEY')
+app.config['ENV'] = os.environ.get('ENV', 'DEV')
 celery_app = celery_init_app(app)
 app.extensions["celery"] = celery_app
 
