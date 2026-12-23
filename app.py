@@ -16,6 +16,7 @@ from celery.result import AsyncResult
 from flask import Response
 from datetime import datetime
 from urllib.parse import urljoin
+from xml.sax.saxutils import escape
 import utilites
 import requests
 
@@ -45,6 +46,7 @@ app.config['CELERY'] = dict(
 app.config['CAPTCHA_KEY_ID'] = os.environ.get('CAPTCHA_KEY_ID')
 app.config['CAPTCHA_SECRET_KEY'] = os.environ.get('CAPTCHA_SECRET_KEY')
 app.config['ENV'] = os.environ.get('ENV', 'DEV')
+app.config['PUBLIC_BASE_URL'] = os.environ.get('PUBLIC_BASE_URL')
 celery_app = celery_init_app(app)
 app.extensions["celery"] = celery_app
 
@@ -105,12 +107,14 @@ def sitemap_xml():
     """
     pages = []
     lastmod = datetime.now().date().isoformat()
-    base_url = request.host_url.rstrip('/')
+    base_url = (
+        app.config.get('PUBLIC_BASE_URL') or request.host_url
+    ).rstrip('/')
     # Loop through all routes in the app
     for rule in app.url_map.iter_rules():
         # Include only GET routes without arguments (i.e., static routes)
         if "GET" in rule.methods and len(rule.arguments) == 0:
-            url = urljoin(base_url, rule.rule)
+            url = escape(urljoin(base_url, rule.rule))
             pages.append(f"""
   <url>
     <loc>{url}</loc>

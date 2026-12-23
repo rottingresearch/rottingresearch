@@ -59,6 +59,39 @@ class TestRoutes:
             'max-age=31536000; includeSubDomains'
         )
 
+    def test_sitemap_xml_escapes_host_header(self, client, monkeypatch):
+        """Sitemap must XML-escape reflected host_url values."""
+        from flask import Request
+
+        monkeypatch.setattr(
+            Request,
+            'host_url',
+            property(lambda self: 'https://example.com<tag>&/'),
+        )
+        monkeypatch.setitem(app.config, 'PUBLIC_BASE_URL', None)
+        response = client.get('/sitemap.xml')
+
+        assert response.status_code == 200
+        assert response.mimetype == 'application/xml'
+        assert b'<tag>' not in response.data
+        assert b'&lt;tag&gt;&amp;' in response.data
+
+    def test_sitemap_xml_uses_public_base_url(self, client, monkeypatch):
+        """Configured PUBLIC_BASE_URL overrides the request Host header."""
+        monkeypatch.setitem(
+            app.config, 'PUBLIC_BASE_URL', 'https://rottingresearch.org/'
+        )
+        response = client.get(
+            '/sitemap.xml',
+            headers={'Host': 'evil.example'},
+        )
+
+        assert response.status_code == 200
+        assert b'evil.example' not in response.data
+        assert (
+            b'<loc>https://rottingresearch.org/about</loc>' in response.data
+        )
+
     def test_upload_form_get(self, client):
         """Test GET request to upload form."""
         response = client.get('/')
